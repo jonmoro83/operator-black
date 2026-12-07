@@ -412,3 +412,22 @@ test("Setup lists the plan's lifts by weekday, for a plan running or lined up", 
   x.cpSwapSet("q", "squat", fr, 0);
   a.equal(x.plan.nextPrograms[0].coach.weeks[1].days[0].items[0].vr, fr, "changed before it starts");
 });
+
+// Reported 2026-12-07: on a plan lined up for next Monday, "Every Fri" and "Whole plan" put
+// the day back to high-bar. The day is drawn from a preview of the lined-up plan, and the
+// change went to the running program, which is not a coach plan.
+test("This plan on a day of a lined-up plan changes the plan lined up", () => {
+  const x = app(); x.plan.coachPlan = null; x.plan.stempl = "fighter"; x.bump(); x.setToday("2026-11-04");
+  x.plan.nextPrograms = [{ coach: sample(2), cpMaxWay: {}, start: "2026-11-09" }]; x.bump();
+  const day = "2026-11-09";                                   // Monday of the plan's week 1
+  const fr = Object.keys(x.varsOf("squat")).find((v) => /front/i.test(x.varsOf("squat")[v].name));
+  x.setLog(day, "var", { squat: fr });                       // "This session": front squat
+  a.equal(x.withFuture(day, () => x.weekOf(day).kind), "coach", "the day is the lined-up plan's");
+  a.ok(x.cpSwapTap("squat", "dow", day));
+  a.equal(x.plan.nextPrograms[0].coach.weeks[0].days[0].items[0].vr, fr, "saved into the plan lined up");
+  a.equal(x.plan.nextPrograms[0].coach.weeks[1].days[0].items[0].vr, fr);
+  a.equal(x.withFuture(day, () => x.varOf("squat", day)), fr, "and the day still runs it");
+  a.equal(x.withFuture(day, () => x.cpSwapScope("squat", day)), "dow");
+  a.ok(x.cpSwapTap("squat", "plan", day));
+  a.equal(x.withFuture(day, () => x.cpSwapScope("squat", day)), "plan");
+});

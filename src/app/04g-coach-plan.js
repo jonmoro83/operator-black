@@ -210,6 +210,19 @@ function cpSwapSet(where,k,vr,day){
   });
   return n;
 }
+/* The lift card's This plan row. A day in a plan that is lined up is drawn from a preview
+   of it (withFuture), so what the day runs is read there and the change goes to the plan
+   lined up, not to the program running now. Until 3.124 it went to the running plan,
+   which is not a coach plan, so nothing was saved and clearing the day's own swap put
+   the main lift back (reported 2026-12-07). */
+function cpSwapTap(k,s,date){
+  const fp=futurePlan(), q=!!(fp&&date>=fp.startMonday);
+  const [v,slot]=withFuture(date,()=>[varOf(k,date),slotOf(date)]), cur=(lg(date).var)||{};
+  if(s==='day'){ setLog(date,'var',Object.assign({},cur,{[k]:v})); return true }
+  if(!cpSwapSet(q?'q':'run',k,v,s==='dow'?slot:null)) return false;
+  if(cur[k]) setLog(date,'var',Object.assign({},cur,{[k]:null}));
+  return true;
+}
 // The scope a coach day's variant has now, for the lift card: today only, every one of
 // this weekday, the whole plan, or as the coach wrote it.
 function cpSwapScope(k,date){

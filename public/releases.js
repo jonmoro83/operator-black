@@ -6,6 +6,9 @@
 // package.json's version has to match the top entry (a test enforces it, and the deploy
 // tag carries it), so the two move together.
 const RELEASES=[
+  {v:'3.124',date:'2026-12-07',title:"Swapping a lift in a plan that has not started",items:[
+    "Fixed: on a coach-built plan lined up to start later, choosing Every Friday or Whole plan on the lift card put the day back to the main lift. The change was going to the program running now instead of the plan lined up. It now goes into the lined-up plan, and the day keeps the variant you picked.",
+  ]},
   {v:'3.123',date:'2026-12-07',title:"Swap a lift across your coach-built plan",items:[
     "On a coach-built plan, pick a variant under This session on the lift card, then choose how far it goes under This plan: today, every one of that weekday, or the whole plan.",
     "Setup has a new Your coach-built plan card listing each lift by the weekdays it falls on, with a variant for each. It works on a plan that is lined up too, so you can make the change before it starts.",

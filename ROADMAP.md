@@ -46,6 +46,12 @@ check of 2026-10-02, the plyo PDF, interval alert lateness, and alerts with the 
 
 ## Next up
 
+- **"Every Fri" and "Whole plan" reverted the day (reported 2026-12-07, on 3.123).** Fixed in
+  3.124. Jon's plan is lined up for 12-14, so its days are drawn inside `withFuture` (a
+  preview plan); the `cpswap` handler ran outside it and wrote to the running plan, which
+  has no `coachPlan`, so nothing was saved, then cleared the day's own swap. `cpSwapTap`
+  reads the variant and weekday in the preview and writes to the lined-up plan. Checked on
+  a copy of Jon's plan: Friday 12-18 front squat, 140 lb (60% of 275 x 0.85).
 - **Swap a lift across a coach-built plan (asked 2026-12-07: "I don't see an option to swap
   a lift for an entire coach generated plan").** Shipped in 3.123. Jon chose, from
   previews, both the lift card and Setup, and variants only. `cpSwapIn` writes the variant

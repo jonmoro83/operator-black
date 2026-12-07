@@ -2,7 +2,7 @@
 "use strict";
 // Stamped by build.js from public/releases.js: the newest release, and the address the
 // What's new page loads the notes from. Do not edit here.
-const APP_VERSION="3.123", RELEASES_SRC="/releases.js?b=ad4e28d0f6";
+const APP_VERSION="3.124", RELEASES_SRC="/releases.js?b=c722f14162";
 /* ---------------- program templates ----------------
 Two independent choices, which is how the books actually present it. TB II's sample weeks
 are headed "Black + Zulu", "Black + Operator", "Black + Fighter": the strength template
@@ -5238,6 +5238,19 @@ function cpSwapSet(where,k,vr,day){
     n=cpSwapIn(cp,k,vr,day);
   });
   return n;
+}
+/* The lift card's This plan row. A day in a plan that is lined up is drawn from a preview
+   of it (withFuture), so what the day runs is read there and the change goes to the plan
+   lined up, not to the program running now. Until 3.124 it went to the running plan,
+   which is not a coach plan, so nothing was saved and clearing the day's own swap put
+   the main lift back (reported 2026-12-07). */
+function cpSwapTap(k,s,date){
+  const fp=futurePlan(), q=!!(fp&&date>=fp.startMonday);
+  const [v,slot]=withFuture(date,()=>[varOf(k,date),slotOf(date)]), cur=(lg(date).var)||{};
+  if(s==='day'){ setLog(date,'var',Object.assign({},cur,{[k]:v})); return true }
+  if(!cpSwapSet(q?'q':'run',k,v,s==='dow'?slot:null)) return false;
+  if(cur[k]) setLog(date,'var',Object.assign({},cur,{[k]:null}));
+  return true;
 }
 // The scope a coach day's variant has now, for the lift card: today only, every one of
 // this weekday, the whole plan, or as the coach wrote it.
@@ -13645,7 +13658,7 @@ document.addEventListener('change',e=>{ const t=e.target;
     render(); return;
   }
   // On a coach day whose plan names a variant, the main lift is a swap of its own for today.
-  if(t.dataset&&t.dataset.actVar){ const k=t.dataset.actVar,v=t.value; if(v!==varOf(k,sel)){ const cur=(lg(sel).var)||{}; setLog(sel,'var',Object.assign({},cur,{[k]:v===varDefault(k)&&!(cpLiftItem(sel,k)||{}).vr?null:v})); openWarm.clear(); } render(); return; }
+  if(t.dataset&&t.dataset.actVar){ const k=t.dataset.actVar,v=t.value; if(v!==varOf(k,sel)){ const cur=(lg(sel).var)||{}; setLog(sel,'var',Object.assign({},cur,{[k]:v===varDefault(k)&&!withFuture(sel,()=>(cpLiftItem(sel,k)||{}).vr)?null:v})); openWarm.clear(); } render(); return; }
   if(t.dataset&&t.dataset.cpvar){ const [k,d]=t.dataset.cpvar.split(':'), T=cpTarget(); if(T&&t.value!=='mixed') cpSwapSet(T.where,k,t.value,d==='all'?null:+d); render(); return; } });
 /* Remember which Setup section was open. Per device, like the theme: it is about how
    you are using this phone right now, not a property of the program. */
@@ -13950,10 +13963,7 @@ document.getElementById('main').addEventListener('click',e=>{
     });
     return;
   }
-  if(a==='cpswap'){const k=b.dataset.k,s=b.dataset.s,v=varOf(k,sel),cur=(lg(sel).var)||{};
-    if(s==='day'){ setLog(sel,'var',Object.assign({},cur,{[k]:v})) }
-    else { cpSwapSet('run',k,v,s==='dow'?slotOf(sel):null); if(cur[k]) setLog(sel,'var',Object.assign({},cur,{[k]:null})) }
-    openWarm.clear();render();return}
+  if(a==='cpswap'){cpSwapTap(b.dataset.k,b.dataset.s,sel);openWarm.clear();render();return}
   if(a==='varswap'){const k=b.dataset.k,v=b.dataset.v;if(v===varOf(k,sel))return;const cur=(lg(sel).var)||{};setLog(sel,'var',Object.assign({},cur,{[k]:v===varDefault(k)?null:v}));openWarm.clear();render();return}
   if(a==='l3swap'){const v=b.dataset.v;if(v===l3For(sel))return;setLog(sel,'l3',v===l3Auto(sel)?null:v);openWarm.clear();render();return}
   if(a==='planmode'){planMode=b.dataset.v;try{localStorage.setItem('ob.planmode',planMode)}catch(e){}render();window.scrollTo(0,0);return}
