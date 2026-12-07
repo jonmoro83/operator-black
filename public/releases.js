@@ -6,6 +6,11 @@
 // package.json's version has to match the top entry (a test enforces it, and the deploy
 // tag carries it), so the two move together.
 const RELEASES=[
+  {v:'3.123',date:'2026-12-07',title:"Swap a lift across your coach-built plan",items:[
+    "On a coach-built plan, pick a variant under This session on the lift card, then choose how far it goes under This plan: today, every one of that weekday, or the whole plan.",
+    "Setup has a new Your coach-built plan card listing each lift by the weekdays it falls on, with a variant for each. It works on a plan that is lined up too, so you can make the change before it starts.",
+    "The weight is scaled from the main lift's max, so your max and the retest stay on the main lift. Weeks already trained stay as they were. Variants only: for a different lift, ask the coach to revise the plan.",
+  ]},
   {v:'3.122',date:'2026-12-07',title:"The coach can read the plan it built",items:[
     "Fixed: the coach chat could not see a plan it had built for you. It was told only the current program's template and the next seven days, so a coach-built plan lined up for next Monday was invisible, and it answered from the program being replaced.",
     "Now it reads your current program by name, a coach-built plan week by week (running or lined up, with the demands it was built for), and everything lined up after it with start dates.",

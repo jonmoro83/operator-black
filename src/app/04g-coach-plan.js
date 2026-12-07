@@ -169,3 +169,53 @@ function cpCard(dp){
   if(!h&&!c.note&&!c.src) return '';
   return `<div class="card">${head}${c.note?`<p class="small" style="margin:0">${esc(c.note)}</p>`:''}${h}${c.src?`<div class="small muted mono">${esc(c.src)}</div>`:''}</div>`;
 }
+
+/* Swapping a lift's variant across a coach-built plan. Asked 2026-12-07: "I don't see an
+   option to swap a lift for an entire coach generated plan." Jon chose, from previews:
+   both on the lift card and in Setup, and variants only (a different lift is a revision
+   for the coach). The swap is written into the plan's own days as the item's variant, the
+   same place the coach puts one, so the weight is scaled off the main lift's max as a
+   one-day swap is and the retest stays on the main lift. Weeks already trained keep their
+   own copy. `day` is a day of the plan's week (0 Monday), or null for every day; the
+   main lift's own variant clears it. Works on the running plan or one lined up. */
+function cpSwapIn(cp,k,vr,day){
+  if(!cp||!Array.isArray(cp.weeks)||!VARS[k]||!varsOf(k)[vr]) return 0;
+  let n=0;
+  for(const W of cp.weeks) ((W&&W.days)||[]).forEach((d,i)=>{
+    if(!d||(day!=null&&i!==day)) return;
+    for(const it of d.items||[]) if(it.k==='lift'&&it.lift===k){ if(vr===varDefault(k)) delete it.vr; else it.vr=vr; n++ }
+  });
+  return n;
+}
+// Where the lift falls in the plan's week, and which variant each of those days runs:
+// one variant, or 'mixed' where the coach wrote different ones in different weeks.
+function cpLiftDays(cp,k){
+  const out={};
+  for(const W of (cp&&cp.weeks)||[]) ((W&&W.days)||[]).forEach((d,i)=>{
+    for(const it of (d&&d.items)||[]) if(it.k==='lift'&&it.lift===k){ const v=it.vr&&varsOf(k)[it.vr]?it.vr:varDefault(k); out[i]=out[i]==null||out[i]===v?v:'mixed' }
+  });
+  return out;
+}
+// The coach-built plan to edit in Setup: the one running, or else the first lined up.
+function cpTarget(){
+  if(coachPlanOn()) return {cp:plan.coachPlan,where:'run'};
+  const i=(plan.nextPrograms||[]).findIndex(x=>x&&x.coach&&Array.isArray(x.coach.weeks));
+  return i<0?null:{cp:plan.nextPrograms[i].coach,where:'q',i,start:i===0?plan.nextPrograms[0].start:null};
+}
+function cpSwapSet(where,k,vr,day){
+  let n=0;
+  mutatePlan(p=>{
+    const cp=where==='run'?p.coachPlan:((p.nextPrograms||[]).find(x=>x&&x.coach)||{}).coach;
+    n=cpSwapIn(cp,k,vr,day);
+  });
+  return n;
+}
+// The scope a coach day's variant has now, for the lift card: today only, every one of
+// this weekday, the whole plan, or as the coach wrote it.
+function cpSwapScope(k,date){
+  if((((logs[date]||{}).var)||{})[k]) return 'day';
+  const v=varOf(k,date); if(v===varDefault(k)) return '';
+  const ds=cpLiftDays(plan.coachPlan,k), slot=slotOf(date), vals=Object.values(ds);
+  if(vals.length>1&&vals.every(x=>x===v)) return 'plan';
+  return ds[slot]===v?'dow':'coach';
+}

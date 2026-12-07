@@ -2,7 +2,7 @@
 "use strict";
 // Stamped by build.js from public/releases.js: the newest release, and the address the
 // What's new page loads the notes from. Do not edit here.
-const APP_VERSION="3.122", RELEASES_SRC="/releases.js?b=903d892c46";
+const APP_VERSION="3.123", RELEASES_SRC="/releases.js?b=ad4e28d0f6";
 /* ---------------- program templates ----------------
 Two independent choices, which is how the books actually present it. TB II's sample weeks
 are headed "Black + Zulu", "Black + Operator", "Black + Fighter": the strength template
@@ -5199,6 +5199,56 @@ function cpCard(dp){
   return `<div class="card">${head}${c.note?`<p class="small" style="margin:0">${esc(c.note)}</p>`:''}${h}${c.src?`<div class="small muted mono">${esc(c.src)}</div>`:''}</div>`;
 }
 
+/* Swapping a lift's variant across a coach-built plan. Asked 2026-12-07: "I don't see an
+   option to swap a lift for an entire coach generated plan." Jon chose, from previews:
+   both on the lift card and in Setup, and variants only (a different lift is a revision
+   for the coach). The swap is written into the plan's own days as the item's variant, the
+   same place the coach puts one, so the weight is scaled off the main lift's max as a
+   one-day swap is and the retest stays on the main lift. Weeks already trained keep their
+   own copy. `day` is a day of the plan's week (0 Monday), or null for every day; the
+   main lift's own variant clears it. Works on the running plan or one lined up. */
+function cpSwapIn(cp,k,vr,day){
+  if(!cp||!Array.isArray(cp.weeks)||!VARS[k]||!varsOf(k)[vr]) return 0;
+  let n=0;
+  for(const W of cp.weeks) ((W&&W.days)||[]).forEach((d,i)=>{
+    if(!d||(day!=null&&i!==day)) return;
+    for(const it of d.items||[]) if(it.k==='lift'&&it.lift===k){ if(vr===varDefault(k)) delete it.vr; else it.vr=vr; n++ }
+  });
+  return n;
+}
+// Where the lift falls in the plan's week, and which variant each of those days runs:
+// one variant, or 'mixed' where the coach wrote different ones in different weeks.
+function cpLiftDays(cp,k){
+  const out={};
+  for(const W of (cp&&cp.weeks)||[]) ((W&&W.days)||[]).forEach((d,i)=>{
+    for(const it of (d&&d.items)||[]) if(it.k==='lift'&&it.lift===k){ const v=it.vr&&varsOf(k)[it.vr]?it.vr:varDefault(k); out[i]=out[i]==null||out[i]===v?v:'mixed' }
+  });
+  return out;
+}
+// The coach-built plan to edit in Setup: the one running, or else the first lined up.
+function cpTarget(){
+  if(coachPlanOn()) return {cp:plan.coachPlan,where:'run'};
+  const i=(plan.nextPrograms||[]).findIndex(x=>x&&x.coach&&Array.isArray(x.coach.weeks));
+  return i<0?null:{cp:plan.nextPrograms[i].coach,where:'q',i,start:i===0?plan.nextPrograms[0].start:null};
+}
+function cpSwapSet(where,k,vr,day){
+  let n=0;
+  mutatePlan(p=>{
+    const cp=where==='run'?p.coachPlan:((p.nextPrograms||[]).find(x=>x&&x.coach)||{}).coach;
+    n=cpSwapIn(cp,k,vr,day);
+  });
+  return n;
+}
+// The scope a coach day's variant has now, for the lift card: today only, every one of
+// this weekday, the whole plan, or as the coach wrote it.
+function cpSwapScope(k,date){
+  if((((logs[date]||{}).var)||{})[k]) return 'day';
+  const v=varOf(k,date); if(v===varDefault(k)) return '';
+  const ds=cpLiftDays(plan.coachPlan,k), slot=slotOf(date), vals=Object.values(ds);
+  if(vals.length>1&&vals.every(x=>x===v)) return 'plan';
+  return ds[slot]===v?'dow':'coach';
+}
+
 /* ---------------- persistence ---------------- */
 // One JSON document per path (plan/main, logs/YYYY-MM-DD), stored in D1 behind /api.
 // The phone keeps its own copy (ob.cache) so the app opens offline, and an outbox of
@@ -6290,12 +6340,21 @@ function liftCard(wk,k,dp){
     const V=varsOf(k), v=r.vr, cur=V[v];
     h+=`<label class="restsel"><span>This session</span><select class="varsel" data-act-var="${k}">${Object.entries(V).map(([id,x])=>`<option value="${id}"${id===v?' selected':''}>${esc(x.name)}</option>`).join('')}</select></label>`;
     if(v!==varRef(k)) h+=`<div class="small muted">${esc(cur.note)}</div>`;
+    // On a coach-built plan, how far the swap reaches (asked 2026-12-07).
+    const cw=weekOf(sel);
+    if(cw&&cw.kind==='coach'&&!cw.cw&&cpLiftItem(sel,k)&&(v!==varDefault(k)||cpLiftItem(sel,k).vr)){
+      const sc=cpSwapScope(k,sel), DN=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'][slotOf(sel)];
+      const b=(s,l)=>`<button class="segb${sc===s?' on':''}" data-act="cpswap" data-k="${k}" data-s="${s}" aria-pressed="${sc===s}">${l}</button>`;
+      h+=`<div class="restsel"><span>This plan</span><div class="seg">${b('day','Today')}${b('dow','Every '+DN.slice(0,3))}${b('plan','Whole plan')}</div></div>`;
+      if(sc&&sc!=='day') h+=`<div class="small muted">${sc==='coach'?'The coach chose this variant for this day.':`${esc(cur.name)} ${sc==='plan'?'everywhere in this plan':'every '+DN+' in this plan'}.`} The weight is scaled from your ${esc(V[varDefault(k)].name.toLowerCase())} max, and weeks already trained stay as they were.</div>`;
+    }
   }
   if(L3K.includes(k)&&l3On().length>1) h+=`<div class="restsel"><span>This session</span><div class="seg">${l3On().map(v=>`<button class="segb${v===k?' on':''}" data-act="l3swap" data-v="${v}" aria-pressed="${v===k}">${esc(liftName(v))}</button>`).join('')}</div></div>`;
   if(has){
     h+=`<div class="row between"><div class="big">${fmtLoad(k,T)}<small>${isBW(k)?(T>0?u()+' added':'bodyweight'):u()}</small></div><div class="stack small" style="text-align:right;gap:2px">${bar?`<span class="plates">${plates(T)}</span>`:''}${r.w&&T!==r.w?`<span class="chip mid" style="align-self:flex-end">Prescribed ${n(r.w)}</span>`:''}<span class="muted">${r.m?`Max ${isBW(k)?'+'+n(r.m.v):n(r.m.src==='ratio'?Math.round(r.m.v):r.m.v)} · Cycle ${r.c}${r.m.src==='proj'?' (projected)':''}`:''}</span></div></div>`;
     if(bar) h+=plateSvg(T);
-    if(r.m&&r.m.src==='ratio') h+=`<div class="note"><b>Swapped for this session.</b> This cycle is built on the ${esc(varsOf(k)[r.m.bv].name.toLowerCase())}, so the weight is your ${n(r.m.from)} max at the ${Math.round(r.m.r*100)}% a ${esc(varsOf(k)[r.vr].name.toLowerCase())} usually carries against it. Change the lift for the whole cycle in Setup instead if this is not a one-off.</div>`;
+    const onCp=(weekOf(sel)||{}).kind==='coach';
+    if(r.m&&r.m.src==='ratio'&&(!onCp||cpSwapScope(k,sel)==='day')) h+=`<div class="note"><b>Swapped for this session.</b> This ${onCp?'plan':'cycle'} is built on the ${esc(varsOf(k)[r.m.bv].name.toLowerCase())}, so the weight is your ${n(r.m.from)} max at the ${Math.round(r.m.r*100)}% a ${esc(varsOf(k)[r.vr].name.toLowerCase())} usually carries against it. ${onCp?'Use This plan above to keep it for every such day or the whole plan.':'Change the lift for the whole cycle in Setup instead if this is not a one-off.'}</div>`;
     if(isBW(k)) h+=`<div class="note">${T>0?`Hang ${n(T)} ${u()} from a belt. `:'Today’s percentage is at or below your bodyweight: do bodyweight reps. '}Based on ${r1(bwFor(sel))} ${u()} bodyweight${(bwAvg(sel,7)||{}).n>1?' (7-day average)':''}.</div>`;
     if(k==='pull'&&plan.machineNote) h+=`<div class="small muted">Machine: ${esc(plan.machineNote)}</div>`;
   } else h+=`<div class="muted">${isBW(k)&&r.m&&!bwFor(sel)?'Enter your bodyweight (Setup or the daily check-in) to calculate the added weight.':`No max entered for ${esc(liftName(k))}. Add it in Setup.`}</div>`;
@@ -11690,7 +11749,7 @@ function vSetup(){
   const ptS=proteinTarget(todayStr());
   {
     const wk=weekOf(todayStr()), cyc=wk?(wk.kind==='cycle'?wk.cycle:wk.refCycle):null;
-    h+=SEC('training')+`<div class="card"><h2>Lift variants</h2><p class="note" style="margin:0">Which ${esc(activeLifts().filter(k=>VARS[k]).map(k=>VAR_OF[k].toLowerCase()).join(', ').replace(/, ([^,]*)$/,' and $1'))} this program runs on. Tactical Barbell picks its cluster lifts for a block and keeps them for the block, so this is a per-cycle choice \u2014 and the max you enter above is that lift\u2019s max, used as it stands with no conversion.</p>`;
+    h+=SEC('training')+cpSwapCard()+`<div class="card"><h2>Lift variants</h2><p class="note" style="margin:0">Which ${esc(activeLifts().filter(k=>VARS[k]).map(k=>VAR_OF[k].toLowerCase()).join(', ').replace(/, ([^,]*)$/,' and $1'))} this program runs on. Tactical Barbell picks its cluster lifts for a block and keeps them for the block, so this is a per-cycle choice \u2014 and the max you enter above is that lift\u2019s max, used as it stands with no conversion.</p>`;
     for(const k of Object.keys(VARS).filter(k=>activeLifts().includes(k))){
       const V=varsOf(k), bv=blockVar(k,todayStr()), def=varDefault(k), m=cyc?maxFor(cyc)[k]:null;
       h+=`<div class="stack" style="gap:8px;margin-top:14px"><div class="small muted" style="font-weight:650">${esc(VAR_OF[k]||k)}</div>
@@ -12074,7 +12133,7 @@ function vGuideHtml(){
   <div class="card guide"><h3>What the app works out for you</h3>
   <p><b>The end-of-cycle review.</b> At the end of every block each lift gets a suggested next max \u2014 lower 5%, hold, the standard increase, or a bigger jump \u2014 from your grinders, missed sets, per-set effort on the heavy weeks, average readiness and any pain logged. It shows the arithmetic it used, and nothing is applied until you approve it, lift by lift.</p>
   <p><b>The coach’s message for the day</b> sits at the top of Today: a few lines about what today’s session is for, something you did recently, or how far off your goal is. It is written once a day from your log, and can be turned off in Setup.</p>
-  <p><b>A plan the coach builds for you</b> starts from Choose: <b>Have the coach build my plan</b>. Say what you are training for; the coach asks what it needs, works out what the goal asks of your body (for the mountains, from <i>Freedom of the Hills</i>, the Army's mountaineering and survival manuals and the others: hours on foot, pack weight, terrain, technical moves), lists those demands at the top of the draft with their sources, then writes a plan day by day that trains each of them, from the books and MTI's plans, using the app's lifts at a percentage of your max and its conditioning sessions. Read it, say what you would change, and it revises the draft. Nothing is scheduled until <b>Make it active</b>, where the coach asks when to start: <b>right away</b> (this week; your current program stops and is kept in your history), <b>next Monday</b> or <b>a date you choose</b> (your current program runs until then and stops there), or <b>when your current program ends</b> (nothing is replaced). Programs already lined up after it stay behind the plan, or you can clear them.</p>
+  <p><b>A plan the coach builds for you</b> starts from Choose: <b>Have the coach build my plan</b>. Say what you are training for; the coach asks what it needs, works out what the goal asks of your body (for the mountains, from <i>Freedom of the Hills</i>, the Army's mountaineering and survival manuals and the others: hours on foot, pack weight, terrain, technical moves), lists those demands at the top of the draft with their sources, then writes a plan day by day that trains each of them, from the books and MTI's plans, using the app's lifts at a percentage of your max and its conditioning sessions. Read it, say what you would change, and it revises the draft. Nothing is scheduled until <b>Make it active</b>, where the coach asks when to start: <b>right away</b> (this week; your current program stops and is kept in your history), <b>next Monday</b> or <b>a date you choose</b> (your current program runs until then and stops there), or <b>when your current program ends</b> (nothing is replaced). Programs already lined up after it stay behind the plan, or you can clear them. To swap a lift for a variant (front squat for high-bar, say), pick it under <b>This session</b> on the lift card and choose <b>Every Friday</b> or <b>Whole plan</b> under <b>This plan</b>, or use <b>Your coach-built plan</b> in Setup, which also works on a plan that is lined up. The weight is scaled from the main lift\u2019s max, and weeks already trained stay as they were. A different lift altogether is a revision for the coach.</p>
   <p><b>The weekly debrief</b> arrives on a Monday and reads the week you have just finished: what you did, what you missed, and what is worth noticing before you repeat it. It only suggests: on a Tactical Barbell or MTI program, any change is yours to make. On a plan the coach built for you, it is a <b>weekly review</b> instead, written the first time you open Today in a new week: the coach reads last week against the plan and, when your log gives a reason (missed sessions, sets grinding, poor sleep, soreness), adjusts the next two weeks itself. The review lists every change, the days already behind you stay as they were, and <b>Undo these changes</b> puts the plan back. <b>The end-of-cycle report</b> takes the whole block, and the <b>six-month report</b> puts where you are now against where you were half a year ago.</p>
   <p><b>The coach</b> answers questions about your own log and can quote the books at you. It only ever suggests. A few suggestions come with an <b>Apply</b> button: a deload or retest week from next Monday, next cycle\u2019s max for a lift held or lowered 5%, an accessory job added to a training day, or your next conditioning session\u2019s format. The button says exactly what it will change, nothing happens until you tap it, and Undo follows. It never raises a max. <b>Earlier conversations</b>, at the bottom of Coach, is everything it has told you, by date.</p>
   <p><b>Status</b> is the same thing without the words \u2014 position in the cycle, adherence, strength and conditioning trends, bodyweight and the burn estimate, personal records, the climbing total, your pull-up rung and your benchmark.</p></div>
@@ -12115,6 +12174,26 @@ function vGuideHtml(){
     // named routine by one author, and splitting it up would hide that.
     ['Agile 8 \u00b7 Joe DeFranco',['a8itb','a8add','a8glute','a8roll','a8hydrant','a8mtn','a8groiner','a8hipflex']]
   ].map(([g,ids])=>`<div><h4 class="sub-h">${esc(g)}</h4><div class="stack" style="gap:6px;margin-top:6px">${ids.map(id=>`<details class="px" data-px="ml-${id}"${openPx.has('ml-'+id)?' open':''}><summary><span>${esc(MLIB[id].name)}</span></summary>${libBody(MLIB[id])}</details>`).join('')}</div></div>`).join('')}</div></div>`;
+}
+
+/* The coach-built plan's lifts, in Setup (asked 2026-12-07; Jon chose both this and the
+   lift card's "This plan"). Each lift the plan uses, on each weekday it falls on, with
+   the variant that day runs. Variants only: a different lift is a revision for the
+   coach. The running plan, or else the first one lined up, so a change can be made
+   before it starts. */
+function cpSwapCard(){
+  const T=cpTarget(); if(!T) return '';
+  const DN=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+  const lifts=Object.keys(VARS).filter(k=>Object.keys(cpLiftDays(T.cp,k)).length);
+  if(!lifts.length) return '';
+  let h=`<div class="card"><h2>Your coach-built plan</h2><p class="note" style="margin:0"><b>${esc(T.cp.name||'Coach-built plan')}</b>${T.where==='q'?` \u00b7 lined up${T.start?', starts '+esc(fmtD(T.start,true)):''}`:''}. Swap a lift for a variant on every one of a weekday. The weight is scaled from the main lift\u2019s max, so your max and the retest stay on the main lift. Weeks already trained stay as they were. For a different lift altogether, ask the coach to revise the plan.</p>`;
+  for(const k of lifts){
+    const V=varsOf(k), ds=cpLiftDays(T.cp,k);
+    h+=`<div class="stack" style="gap:6px;margin-top:10px"><div class="small muted" style="font-weight:650">${esc(VAR_OF[k]||k)}</div><div class="grid2">`;
+    for(const [d,v] of Object.entries(ds)) h+=`<label class="f">${DN[+d]}<select data-cpvar="${k}:${d}" aria-label="${esc(VAR_OF[k]||k)} on ${DN[+d]}">${v==='mixed'?'<option value="mixed" selected>As the coach wrote it</option>':''}${Object.entries(V).map(([id,x])=>`<option value="${id}"${id===v?' selected':''}>${esc(x.name)}</option>`).join('')}</select></label>`;
+    h+=`</div></div>`;
+  }
+  return h+`</div>`;
 }
 
 /* ---------------- calendar feed ----------------
@@ -13565,7 +13644,9 @@ document.addEventListener('change',e=>{ const t=e.target;
     setLog(sel,'acc.ex.'+sl, v===accPickFor(accDayOf(sel),sl,accCycleOf(sel))?null:v);
     render(); return;
   }
-  if(t.dataset&&t.dataset.actVar){ const k=t.dataset.actVar,v=t.value; if(v!==varOf(k,sel)){ const cur=(lg(sel).var)||{}; setLog(sel,'var',Object.assign({},cur,{[k]:v===varDefault(k)?null:v})); openWarm.clear(); } render(); return; } });
+  // On a coach day whose plan names a variant, the main lift is a swap of its own for today.
+  if(t.dataset&&t.dataset.actVar){ const k=t.dataset.actVar,v=t.value; if(v!==varOf(k,sel)){ const cur=(lg(sel).var)||{}; setLog(sel,'var',Object.assign({},cur,{[k]:v===varDefault(k)&&!(cpLiftItem(sel,k)||{}).vr?null:v})); openWarm.clear(); } render(); return; }
+  if(t.dataset&&t.dataset.cpvar){ const [k,d]=t.dataset.cpvar.split(':'), T=cpTarget(); if(T&&t.value!=='mixed') cpSwapSet(T.where,k,t.value,d==='all'?null:+d); render(); return; } });
 /* Remember which Setup section was open. Per device, like the theme: it is about how
    you are using this phone right now, not a property of the program. */
 document.addEventListener('toggle',e=>{
@@ -13869,6 +13950,10 @@ document.getElementById('main').addEventListener('click',e=>{
     });
     return;
   }
+  if(a==='cpswap'){const k=b.dataset.k,s=b.dataset.s,v=varOf(k,sel),cur=(lg(sel).var)||{};
+    if(s==='day'){ setLog(sel,'var',Object.assign({},cur,{[k]:v})) }
+    else { cpSwapSet('run',k,v,s==='dow'?slotOf(sel):null); if(cur[k]) setLog(sel,'var',Object.assign({},cur,{[k]:null})) }
+    openWarm.clear();render();return}
   if(a==='varswap'){const k=b.dataset.k,v=b.dataset.v;if(v===varOf(k,sel))return;const cur=(lg(sel).var)||{};setLog(sel,'var',Object.assign({},cur,{[k]:v===varDefault(k)?null:v}));openWarm.clear();render();return}
   if(a==='l3swap'){const v=b.dataset.v;if(v===l3For(sel))return;setLog(sel,'l3',v===l3Auto(sel)?null:v);openWarm.clear();render();return}
   if(a==='planmode'){planMode=b.dataset.v;try{localStorage.setItem('ob.planmode',planMode)}catch(e){}render();window.scrollTo(0,0);return}

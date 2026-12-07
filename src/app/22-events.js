@@ -135,7 +135,9 @@ document.addEventListener('change',e=>{ const t=e.target;
     setLog(sel,'acc.ex.'+sl, v===accPickFor(accDayOf(sel),sl,accCycleOf(sel))?null:v);
     render(); return;
   }
-  if(t.dataset&&t.dataset.actVar){ const k=t.dataset.actVar,v=t.value; if(v!==varOf(k,sel)){ const cur=(lg(sel).var)||{}; setLog(sel,'var',Object.assign({},cur,{[k]:v===varDefault(k)?null:v})); openWarm.clear(); } render(); return; } });
+  // On a coach day whose plan names a variant, the main lift is a swap of its own for today.
+  if(t.dataset&&t.dataset.actVar){ const k=t.dataset.actVar,v=t.value; if(v!==varOf(k,sel)){ const cur=(lg(sel).var)||{}; setLog(sel,'var',Object.assign({},cur,{[k]:v===varDefault(k)&&!(cpLiftItem(sel,k)||{}).vr?null:v})); openWarm.clear(); } render(); return; }
+  if(t.dataset&&t.dataset.cpvar){ const [k,d]=t.dataset.cpvar.split(':'), T=cpTarget(); if(T&&t.value!=='mixed') cpSwapSet(T.where,k,t.value,d==='all'?null:+d); render(); return; } });
 /* Remember which Setup section was open. Per device, like the theme: it is about how
    you are using this phone right now, not a property of the program. */
 document.addEventListener('toggle',e=>{
@@ -439,6 +441,10 @@ document.getElementById('main').addEventListener('click',e=>{
     });
     return;
   }
+  if(a==='cpswap'){const k=b.dataset.k,s=b.dataset.s,v=varOf(k,sel),cur=(lg(sel).var)||{};
+    if(s==='day'){ setLog(sel,'var',Object.assign({},cur,{[k]:v})) }
+    else { cpSwapSet('run',k,v,s==='dow'?slotOf(sel):null); if(cur[k]) setLog(sel,'var',Object.assign({},cur,{[k]:null})) }
+    openWarm.clear();render();return}
   if(a==='varswap'){const k=b.dataset.k,v=b.dataset.v;if(v===varOf(k,sel))return;const cur=(lg(sel).var)||{};setLog(sel,'var',Object.assign({},cur,{[k]:v===varDefault(k)?null:v}));openWarm.clear();render();return}
   if(a==='l3swap'){const v=b.dataset.v;if(v===l3For(sel))return;setLog(sel,'l3',v===l3Auto(sel)?null:v);openWarm.clear();render();return}
   if(a==='planmode'){planMode=b.dataset.v;try{localStorage.setItem('ob.planmode',planMode)}catch(e){}render();window.scrollTo(0,0);return}

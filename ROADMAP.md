@@ -46,6 +46,15 @@ check of 2026-10-02, the plyo PDF, interval alert lateness, and alerts with the 
 
 ## Next up
 
+- **Swap a lift across a coach-built plan (asked 2026-12-07: "I don't see an option to swap
+  a lift for an entire coach generated plan").** Shipped in 3.123. Jon chose, from
+  previews, both the lift card and Setup, and variants only. `cpSwapIn` writes the variant
+  into the plan's lift items (`it.vr`, where the coach puts one), for one plan weekday or
+  all, and clears it for the main lift; so the weight is the one-off ratio off the main
+  max and the retest stays on the main lift; frozen weeks keep their `cw`. Lift card: a
+  "This plan" row (Today / Every <day> / Whole plan) on coach days, `cpSwapScope` showing
+  which applies. Setup: "Your coach-built plan" (`cpSwapCard`), one select per lift per
+  weekday, on the running plan or the first lined up (`cpTarget`).
 - **The chat coach could not see its own plan (reported 2026-12-07).** Fixed in 3.122. Jon's
   plan was lined up for 2026-12-14 behind a week off (Block 2, Fighter/Green, started
   12-07 with an Off insert), and `coachState` sent only `template`/`protocol` and the

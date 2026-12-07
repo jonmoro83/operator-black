@@ -365,3 +365,50 @@ test("the week ahead the coach is sent shows a lined-up coach plan's days from i
   a.deepEqual(mon, { d: "2026-11-09", from: "Ruck Selection Prep", day: "Strength", week: 1 });
   a.equal(tue.day, "Ruck intervals"); a.ok(days.find((o) => o.d === "2026-11-04").from === undefined, "before it, the current program");
 });
+
+/* Swapping a lift across a coach-built plan (asked 2026-12-07: "I don't see an option to
+   swap a lift for an entire coach generated plan"). Jon chose, from previews, both the
+   lift card and Setup, and variants only. Written into the plan's days, scaled off the
+   main lift's max, past weeks kept. */
+test("a variant can be swapped for one weekday or the whole plan, from the lift card", () => {
+  const x = app(); x.setToday("2026-10-14");                 // week 2, Wednesday: box squat 8x2 (the coach's variant)
+  x.freezePast(); x.bump();
+  a.equal(x.cpSwapScope("squat", "2026-10-14"), "dow", "the coach wrote box squat for Wednesdays");
+  x.setToday("2026-10-12");                                  // Monday: back squat 4x5
+  a.equal(x.cpSwapScope("squat", "2026-10-12"), "");
+  const fr = Object.keys(x.varsOf("squat")).find((v) => /front/i.test(x.varsOf("squat")[v].name));
+  a.ok(fr, "a front squat variant exists");
+  x.setLog("2026-10-12", "var", { squat: fr });
+  let h = x.liftCard(x.weekOf("2026-10-12"), "squat", x.dayPlan("2026-10-12"));
+  a.match(h, /This plan<\/span>/); a.match(h, /data-act="cpswap" data-k="squat" data-s="dow"[^>]*>Every Mon/); a.match(h, /Whole plan/);
+  a.equal(x.cpSwapScope("squat", "2026-10-12"), "day");
+  // Every Monday in the plan.
+  x.cpSwapSet("run", "squat", fr, 0); x.setLog("2026-10-12", "var", { squat: null });
+  a.equal(x.plan.coachPlan.weeks[0].days[0].items[0].vr, fr); a.equal(x.plan.coachPlan.weeks[1].days[0].items[0].vr, fr);
+  a.equal(x.plan.coachPlan.weeks[1].days[2].items[0].vr, "box", "other days keep theirs");
+  a.equal(x.cpSwapScope("squat", "2026-10-12"), "dow");
+  a.equal(x.varOf("squat", "2026-10-12"), fr);
+  h = x.liftCard(x.weekOf("2026-10-12"), "squat", x.dayPlan("2026-10-12"));
+  a.match(h, /every Monday in this plan\. The weight is scaled from your/);
+  a.equal(x.plan.frozen["2026-10-05"].cw.days[0].items[0].vr, undefined, "the week already trained keeps its copy");
+  // Scaled off the main lift's max: a front squat carries less than the 300 back squat.
+  const r = x.rx(x.weekOf("2026-10-12"), "squat", "2026-10-12");
+  a.equal(r.vr, fr); a.equal(r.m.src, "ratio"); a.ok(r.w < 0.80 * 300, "less than 80% of the back squat");
+  // The whole plan, and back to the main lift.
+  x.cpSwapSet("run", "squat", fr, null);
+  a.equal(x.cpSwapScope("squat", "2026-10-14"), "plan");
+  x.cpSwapSet("run", "squat", x.varDefault("squat"), null);
+  a.ok(x.plan.coachPlan.weeks.every((w) => w.days.every((d) => !d || d.items.every((it) => it.k !== "lift" || it.lift !== "squat" || !it.vr))));
+});
+
+test("Setup lists the plan's lifts by weekday, for a plan running or lined up", () => {
+  const x = app(); x.plan.coachPlan = null; x.bump(); x.setToday("2026-11-04");
+  x.plan.nextPrograms = [{ coach: sample(2), cpMaxWay: {}, start: "2026-11-09" }]; x.bump();
+  const h = x.cpSwapCard();
+  a.match(h, /Your coach-built plan/); a.match(h, /lined up, starts Mon 11\/9/);
+  a.match(h, /data-cpvar="squat:0"/); a.match(h, /data-cpvar="squat:2"/); a.match(h, /data-cpvar="bench:0"/);
+  a.match(h, /For a different lift altogether, ask the coach/);
+  const fr = Object.keys(x.varsOf("squat")).find((v) => /front/i.test(x.varsOf("squat")[v].name));
+  x.cpSwapSet("q", "squat", fr, 0);
+  a.equal(x.plan.nextPrograms[0].coach.weeks[1].days[0].items[0].vr, fr, "changed before it starts");
+});

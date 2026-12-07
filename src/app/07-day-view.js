@@ -498,12 +498,21 @@ function liftCard(wk,k,dp){
     const V=varsOf(k), v=r.vr, cur=V[v];
     h+=`<label class="restsel"><span>This session</span><select class="varsel" data-act-var="${k}">${Object.entries(V).map(([id,x])=>`<option value="${id}"${id===v?' selected':''}>${esc(x.name)}</option>`).join('')}</select></label>`;
     if(v!==varRef(k)) h+=`<div class="small muted">${esc(cur.note)}</div>`;
+    // On a coach-built plan, how far the swap reaches (asked 2026-12-07).
+    const cw=weekOf(sel);
+    if(cw&&cw.kind==='coach'&&!cw.cw&&cpLiftItem(sel,k)&&(v!==varDefault(k)||cpLiftItem(sel,k).vr)){
+      const sc=cpSwapScope(k,sel), DN=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'][slotOf(sel)];
+      const b=(s,l)=>`<button class="segb${sc===s?' on':''}" data-act="cpswap" data-k="${k}" data-s="${s}" aria-pressed="${sc===s}">${l}</button>`;
+      h+=`<div class="restsel"><span>This plan</span><div class="seg">${b('day','Today')}${b('dow','Every '+DN.slice(0,3))}${b('plan','Whole plan')}</div></div>`;
+      if(sc&&sc!=='day') h+=`<div class="small muted">${sc==='coach'?'The coach chose this variant for this day.':`${esc(cur.name)} ${sc==='plan'?'everywhere in this plan':'every '+DN+' in this plan'}.`} The weight is scaled from your ${esc(V[varDefault(k)].name.toLowerCase())} max, and weeks already trained stay as they were.</div>`;
+    }
   }
   if(L3K.includes(k)&&l3On().length>1) h+=`<div class="restsel"><span>This session</span><div class="seg">${l3On().map(v=>`<button class="segb${v===k?' on':''}" data-act="l3swap" data-v="${v}" aria-pressed="${v===k}">${esc(liftName(v))}</button>`).join('')}</div></div>`;
   if(has){
     h+=`<div class="row between"><div class="big">${fmtLoad(k,T)}<small>${isBW(k)?(T>0?u()+' added':'bodyweight'):u()}</small></div><div class="stack small" style="text-align:right;gap:2px">${bar?`<span class="plates">${plates(T)}</span>`:''}${r.w&&T!==r.w?`<span class="chip mid" style="align-self:flex-end">Prescribed ${n(r.w)}</span>`:''}<span class="muted">${r.m?`Max ${isBW(k)?'+'+n(r.m.v):n(r.m.src==='ratio'?Math.round(r.m.v):r.m.v)} · Cycle ${r.c}${r.m.src==='proj'?' (projected)':''}`:''}</span></div></div>`;
     if(bar) h+=plateSvg(T);
-    if(r.m&&r.m.src==='ratio') h+=`<div class="note"><b>Swapped for this session.</b> This cycle is built on the ${esc(varsOf(k)[r.m.bv].name.toLowerCase())}, so the weight is your ${n(r.m.from)} max at the ${Math.round(r.m.r*100)}% a ${esc(varsOf(k)[r.vr].name.toLowerCase())} usually carries against it. Change the lift for the whole cycle in Setup instead if this is not a one-off.</div>`;
+    const onCp=(weekOf(sel)||{}).kind==='coach';
+    if(r.m&&r.m.src==='ratio'&&(!onCp||cpSwapScope(k,sel)==='day')) h+=`<div class="note"><b>Swapped for this session.</b> This ${onCp?'plan':'cycle'} is built on the ${esc(varsOf(k)[r.m.bv].name.toLowerCase())}, so the weight is your ${n(r.m.from)} max at the ${Math.round(r.m.r*100)}% a ${esc(varsOf(k)[r.vr].name.toLowerCase())} usually carries against it. ${onCp?'Use This plan above to keep it for every such day or the whole plan.':'Change the lift for the whole cycle in Setup instead if this is not a one-off.'}</div>`;
     if(isBW(k)) h+=`<div class="note">${T>0?`Hang ${n(T)} ${u()} from a belt. `:'Today’s percentage is at or below your bodyweight: do bodyweight reps. '}Based on ${r1(bwFor(sel))} ${u()} bodyweight${(bwAvg(sel,7)||{}).n>1?' (7-day average)':''}.</div>`;
     if(k==='pull'&&plan.machineNote) h+=`<div class="small muted">Machine: ${esc(plan.machineNote)}</div>`;
   } else h+=`<div class="muted">${isBW(k)&&r.m&&!bwFor(sel)?'Enter your bodyweight (Setup or the daily check-in) to calculate the added weight.':`No max entered for ${esc(liftName(k))}. Add it in Setup.`}</div>`;
