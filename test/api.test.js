@@ -2635,3 +2635,24 @@ test("the Monday cron leaves a coach-built plan to the page's review", async () 
     a.equal(globalThis.fetch.calls.length, 0);
   } finally { globalThis.fetch = orig }
 });
+
+/* Asked 2026-12-07: the coach should use the mountain books "to determine the physical
+   skills needed for the user described goals". Before it writes days, it names what the
+   goal asks of the body, from the books, and builds the plan to cover it. */
+test("the plan coach names what the goal demands of the body, from the books, before the days", async () => {
+  const k = await setupKeys(); const env = await coachEnv();
+  const tok = await mint(k.a);
+  const orig = globalThis.fetch;
+  globalThis.fetch = fakeAnthropic(cpReply({ mode: "plan", message: "Built around the climb.", questions: [], book: "",
+    plan: { name: "Rainier prep", summary: "s", weeks: [cpWeek()], movements: [{ id: "tbdl", name: "Trap bar deadlift" }],
+      demands: [{ need: "Carrying 40 lb uphill for 6 hours", why: "Summit day climbs 9,000 ft with a full pack.", src: "foth p512" }, { need: "", why: "dropped", src: "" }] } }));
+  try {
+    const body = JSON.parse((await (await call2(env, "coach/plan", { method: "POST", body: cpBody() }, tok)).text()).trim());
+    a.deepEqual(body.plan.demands, [{ need: "Carrying 40 lb uphill for 6 hours", why: "Summit day climbs 9,000 ft with a full pack.", src: "foth p512" }]);
+    const sent = globalThis.fetch.calls[0].body;
+    a.match(sent.system, /First, work out what the goal demands of the body/);
+    a.match(sent.system, /foth Freedom of the Hills, tcmm/);
+    a.match(sent.system, /Skills that are learned, not trained/);
+    a.ok(sent.output_config.format.schema.properties.plan.properties.demands, "asked for as structured data");
+  } finally { globalThis.fetch = orig }
+});

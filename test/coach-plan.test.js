@@ -346,3 +346,13 @@ test("a discarded draft stays discarded when the flow is opened again", async ()
     a.ok(x.cpzGo()); a.ok(x.plan.cpDone >= t);
   } finally { globalThis.fetch = orig }
 });
+
+test("the draft shows what the goal asks of the body, with its sources", () => {
+  const x = app(); x.plan.coachPlan = null; x.plan.coachDaily = false; x.bump(); onChoose(x);
+  x.cpzOpen(); x.cpz.aim = "Rainier in July."; x.cpz.step = "draft";
+  x.cpz.draft = Object.assign(sample(2), { demands: [{ need: "Carrying 40 lb uphill for 6 hours", why: "Summit day climbs 9,000 ft.", src: "foth p512" }] });
+  const h = x.cpzView();
+  a.match(h, /What your goal asks of you/); a.match(h, /Carrying 40 lb uphill for 6 hours<\/b>\. Summit day climbs 9,000 ft\./); a.match(h, /foth p512/);
+  x.cpz.draft = sample(2);
+  a.doesNotMatch(x.cpzView(), /What your goal asks of you/, "nothing when a plan has none");
+});

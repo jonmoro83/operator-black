@@ -46,6 +46,15 @@ check of 2026-10-02, the plyo PDF, interval alert lateness, and alerts with the 
 
 ## Next up
 
+- **Plans start from the goal's physical demands (asked 2026-12-07: the coach should use
+  the mountain books "to determine the physical skills needed for the user described
+  goals").** Shipped in 3.121. `CP_SYSTEM` now opens with a needs analysis: search how the
+  activity is done (hours, vertical, pack, terrain, technical moves) in the mountain books,
+  name three to six demands with why and source in a new structured `plan.demands`, and
+  build the plan to cover each; learned skills (rescue, navigation) are not demands and
+  get a course pointer instead. The mountain books are source 4 (what the activity asks,
+  never loads). One more search round (`CP_SEARCHES` 4). The draft shows "What your goal
+  asks of you". The chat coach's brief (1a3) says the same for questions about a goal.
 - **Mountain skills in the coach (asked 2026-12-07: "train the coach to be an expert in
   backcountry skiing, mountaineering, hiking, camping, and survival skills").** Shipped in
   3.120. Library only: *Freedom of the Hills* (`foth`, 1,382 chunks), Tremper's *Staying

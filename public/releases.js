@@ -6,6 +6,11 @@
 // package.json's version has to match the top entry (a test enforces it, and the deploy
 // tag carries it), so the two move together.
 const RELEASES=[
+  {v:'3.121',date:'2026-12-07',title:"Your plan starts from what your goal demands",items:[
+    "Before it writes a single day, the coach now works out what your goal asks of your body. For a trip in the mountains it reads how the activity is actually done: hours on foot, vertical gain, pack weight, terrain, the technical moves. It draws on Freedom of the Hills, the Army's mountaineering and survival manuals and the other books.",
+    "The draft opens with \"What your goal asks of you\": three to six demands, each with the reason and the page. The plan is built to train every one, most of all the ones you are furthest from.",
+    "Skills you learn rather than train, like avalanche rescue, crevasse rescue and navigation, are not in the plan. The coach says when one needs a course or practice.",
+  ]},
   {v:'3.120',date:'2026-12-07',title:"The coach knows the mountains",items:[
     "Five more books in the coach's library: Mountaineering: The Freedom of the Hills, Bruce Tremper's Staying Alive in Avalanche Terrain, NOLS Wilderness Medicine, and the US Army's Military Mountaineering (2025) and Survival manuals.",
     "Ask about backcountry skiing, mountaineering, hiking, camping, navigation, glacier travel, avalanches, cold weather, first aid or survival, and the coach answers from the books with the page.",

@@ -131,6 +131,8 @@ function cpzItem(it){
 function cpzDraftView(said,err,busy){
   const c=cpz, P=c.draft, N=P.weeks.length, w=Math.min(Math.max(1,c.wk),N), W=P.weeks[w-1];
   let h=`<div class="card"><div class="row between"><span class="small muted">Draft</span><span class="chip blue">Coach</span></div><h2 class="chz-pick">${esc(P.name)}</h2><div class="small">${N} week${N===1?'':'s'}${P.summary?' · '+esc(P.summary):''}</div></div>`+said;
+  // What the goal asks of the body (asked 2026-12-07), so the plan can be read against it.
+  if(Array.isArray(P.demands)&&P.demands.length) h+=`<div class="card" style="gap:6px"><h3>What your goal asks of you</h3><ul class="small" style="margin:0;padding-left:18px">${P.demands.map(x=>`<li><b>${esc(x.need)}</b>${x.why?`. ${esc(x.why)}`:''}${x.src?` <span class="mono muted">${esc(x.src)}</span>`:''}</li>`).join('')}</ul></div>`;
   h+=`<div class="row between"><button class="btn sm" data-act="cpzwk" data-v="${w-1}"${w>1?'':' disabled'}>‹</button><b>Week ${w} of ${N}${W.phase?' · '+esc(W.phase):''}</b><button class="btn sm" data-act="cpzwk" data-v="${w+1}"${w<N?'':' disabled'}>›</button></div>`;
   W.days.forEach((d,i)=>{
     h+=d?`<div class="card" style="gap:6px"><div class="row between"><b>${DAYN[i]} · ${esc(d.title||'Session')}</b>${d.src?`<span class="mono small muted">${esc(d.src)}</span>`:''}</div>${d.note?`<div class="small muted">${esc(d.note)}</div>`:''}${d.items.map(cpzItem).join('')}</div>`
