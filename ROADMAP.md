@@ -46,6 +46,12 @@ check of 2026-10-02, the plyo PDF, interval alert lateness, and alerts with the 
 
 ## Next up
 
+- **"Discard this draft" brought the draft back (reported 2026-12-07).** Fixed in 3.119.
+  Opening the flow runs `cpzRecover`, which asks `GET /api/coach/plan/latest` for a plan
+  finished in the last half hour (for a connection that dropped, 3.114); with no saved
+  draft it collected the one just discarded, or just made active. `plan.cpDone` now marks
+  when a draft ended (discarded or made active, carried through `PREF_KEYS`), and
+  recovery only collects a plan finished after it.
 - **Coach plans start when you choose (asked 2026-12-07: "have the coach schedule a new
   plan right away or on a user defined date. Coach should ask the user when they want to
   start the plan and then adjust their calendar accordingly. If they want to replace

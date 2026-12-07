@@ -17,7 +17,11 @@ function cpzOpen(){
   return true;
 }
 function cpzKeep(){ mutatePlan(p=>{ p.cpDraft={aim:cpz.aim,talk:cpz.talk.slice(-16),q:cpz.q,draft:cpz.draft,book:cpz.book,msg:cpz.msg,cites:cpz.cites,at:realToday(),ts:Date.now()} }) }
-function cpzForget(){ cpz=null; mutatePlan(p=>{ delete p.cpDraft }); return true }
+/* A draft is over when it is discarded or made active. plan.cpDone is when, so opening the
+   flow again does not collect the coach's last plan as though the connection had dropped
+   (reported 2026-12-07: "Discard this draft" brought the discarded draft straight back). */
+function cpzEnd(p){ delete p.cpDraft; p.cpDone=Date.now() }
+function cpzForget(){ cpz=null; mutatePlan(cpzEnd); return true }
 
 // What the app can run, for the coach to write in: lifts with their variants and maxes,
 // the conditioning sessions, and the books' programs it might point at instead.
@@ -92,7 +96,7 @@ function cpzAsk(said){
 // Opening a draft after the app was closed mid-plan: collect what the coach finished.
 function cpzRecover(){
   if(!cpz||cpz.busy) return false;
-  const since=(cpzSaved()||{}).ts||Date.now()-30*60000;
+  const since=Math.max((cpzSaved()||{}).ts||Date.now()-30*60000,+plan.cpDone||0);
   api('GET','/coach/plan/latest?since='+since).then(r=>{ if(cpz&&r&&!r.pending&&!r.error&&cpzTake(r)) render() }).catch(()=>{});
   return true;
 }
@@ -204,12 +208,12 @@ function cpzGo(){
     const np={name:pk.coach.name||'Coach-built plan',start:w.thisMon,mode:'carry'}, patch=pickPatch(pk,rest);
     if(plan.startMonday>=w.thisMon){ plan=planFor(np,patch); planV++; queueWrite('plan/main',()=>plan) }  // began this week: replaced
     else { const err=beginProgram(np,patch); if(err){ c.err=err; render(); return false } }
-    chz=null; cpz=null; mutatePlan(p=>{ delete p.cpDraft }); sel=realToday(); view='today';
+    chz=null; cpz=null; mutatePlan(cpzEnd); sel=realToday(); view='today';
     return true;
   }
   if(!(w.st>plan.startMonday)){ c.err=`${progName()} starts ${fmtD(plan.startMonday,true)}. Pick a later date, or Right away.`; render(); return false }
   const o=Object.assign(pickOf(pk),{start:w.st});
-  mutatePlan(p=>{ p.nextPrograms=[o].concat(rest); delete p.cpDraft });
+  mutatePlan(p=>{ p.nextPrograms=[o].concat(rest); cpzEnd(p) });
   chz=null; cpz=null; chzDone={line:pickLine(pk),start:w.st};
   return true;
 }

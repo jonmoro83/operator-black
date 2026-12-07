@@ -6,6 +6,9 @@
 // package.json's version has to match the top entry (a test enforces it, and the deploy
 // tag carries it), so the two move together.
 const RELEASES=[
+  {v:'3.119',date:'2026-12-07',title:"Discarding a coach draft discards it",items:[
+    "Fixed: after Discard this draft, opening Have the coach build my plan again brought the discarded draft back. The app was collecting the coach's last plan as though your connection had dropped. Once a draft is discarded or made active, it stays gone.",
+  ]},
   {v:'3.118',date:'2026-12-07',title:"Start a coach plan when you choose",items:[
     "When you make a coach-built plan active, the coach now asks when you want to start: right away, next Monday, when your current program ends, or on a date you pick.",
     "Right away replaces your current program this week; it is kept in your history. Next Monday or a date of your own lets your current program run until then and stops it there. When it ends replaces nothing.",

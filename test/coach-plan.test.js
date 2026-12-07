@@ -324,3 +324,25 @@ test("what is lined up after it is kept behind the plan, or cleared", () => {
   x.cpz.when = "now"; x.cpz.keepQ = false; a.ok(x.cpzGo());
   a.deepEqual(x.plan.nextPrograms, [], "cleared");
 });
+
+// Reported 2026-12-07: "Discard this draft" did nothing you could see. Opening the flow again
+// asked the server for the coach's latest plan (kept for a dropped connection) and brought
+// the discarded draft straight back. A draft that was discarded or made active is over.
+test("a discarded draft stays discarded when the flow is opened again", async () => {
+  const x = app(); x.plan.coachPlan = null; x.plan.coachDaily = false; x.bump(); onChoose(x);
+  const urls = [], orig = globalThis.fetch;
+  globalThis.fetch = async (url) => { urls.push(String(url)); return { ok: true, status: 200, type: "basic", json: async () => ({ pending: true }) } };
+  try {
+    x.cpzOpen(); x.cpz.aim = "Selection."; x.cpz.draft = sample(2); x.cpz.step = "draft"; x.cpzKeep();
+    const t = Date.now();
+    x.cpzForget();
+    a.equal(x.plan.cpDraft, undefined); a.ok(x.plan.cpDone >= t);
+    x.cpzOpen(); x.cpzRecover(); await later();
+    a.equal(x.cpz.step, "goal"); a.equal(x.cpz.draft, null);
+    const since = +new URL(urls.find((u) => u.includes("/coach/plan/latest")), "http://x").searchParams.get("since");
+    a.ok(since >= x.plan.cpDone, "only a plan finished after it was discarded");
+    // And making one active ends it the same way, carried into the program it starts.
+    x.cpz.draft = sample(2); x.cpz.step = "active"; x.cpz.when = "now"; x.setToday("2026-11-04");
+    a.ok(x.cpzGo()); a.ok(x.plan.cpDone >= t);
+  } finally { globalThis.fetch = orig }
+});
