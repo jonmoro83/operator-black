@@ -6,6 +6,11 @@
 // package.json's version has to match the top entry (a test enforces it, and the deploy
 // tag carries it), so the two move together.
 const RELEASES=[
+  {v:'3.120',date:'2026-12-07',title:"The coach knows the mountains",items:[
+    "Five more books in the coach's library: Mountaineering: The Freedom of the Hills, Bruce Tremper's Staying Alive in Avalanche Terrain, NOLS Wilderness Medicine, and the US Army's Military Mountaineering (2025) and Survival manuals.",
+    "Ask about backcountry skiing, mountaineering, hiking, camping, navigation, glacier travel, avalanches, cold weather, first aid or survival, and the coach answers from the books with the page.",
+    "Two limits it keeps: it never decides whether a slope, route or day is safe. It explains how to judge one and sends you to the avalanche forecast and a course. And it is not a doctor: it says what the book says to do until help arrives, and when to call for it.",
+  ]},
   {v:'3.119',date:'2026-12-07',title:"Discarding a coach draft discards it",items:[
     "Fixed: after Discard this draft, opening Have the coach build my plan again brought the discarded draft back. The app was collecting the coach's last plan as though your connection had dropped. Once a draft is discarded or made active, it stays gone.",
   ]},

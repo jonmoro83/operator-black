@@ -46,6 +46,18 @@ check of 2026-10-02, the plyo PDF, interval alert lateness, and alerts with the 
 
 ## Next up
 
+- **Mountain skills in the coach (asked 2026-12-07: "train the coach to be an expert in
+  backcountry skiing, mountaineering, hiking, camping, and survival skills").** Shipped in
+  3.120. Library only: *Freedom of the Hills* (`foth`, 1,382 chunks), Tremper's *Staying
+  Alive in Avalanche Terrain* (`saat`, 417), *NOLS Wilderness Medicine* (`nols`, 346), from
+  Jon's copies; and the Army's TC 3-97.61 *Military Mountaineering* (Nov 2025, `tcmm`, 553)
+  and ATP 3-50.21 *Survival* (2018, `atps`, 301), downloaded from armypubs.army.mil at Jon's
+  request, both "approved for public release; distribution is unlimited" (they need
+  `pdfextract.py`, not the CMap extractor; tcmm's carriage returns were made newlines). The
+  coach brief, 1a3, has Jon's two limits ("It should not decide of a go or no-go call and
+  not be expected to be a wilderness doctor"): no safe or unsafe calls on a slope, route
+  or day, sending people to the forecast and an AIARE course instead; no diagnosis, and say
+  when to evacuate or call for help. The Army's purely military material is left out.
 - **"Discard this draft" brought the draft back (reported 2026-12-07).** Fixed in 3.119.
   Opening the flow runs `cpzRecover`, which asks `GET /api/coach/plan/latest` for a plan
   finished in the last half hour (for a connection that dropped, 3.114); with no saved

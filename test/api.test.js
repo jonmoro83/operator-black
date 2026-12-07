@@ -1391,6 +1391,13 @@ test("the coach is handed the app's Guide, cached, and the books as a tool it ca
     a.match(lib.description, /tna Training for the New Alpinism/);
     a.match(body.system[0].text, /doc tna .*doc uha .*follow Tactical Barbell and say that House's book differs/);
     a.match(body.system[0].text, /doc btm .*never as a prescription/);
+    // Mountain skills (asked 2026-12-07). Jon: "It should not decide of a go or no-go call
+    // and not be expected to be a wilderness doctor."
+    for (const d of ["foth", "saat", "nols", "tcmm", "atps"]) a.match(body.system[0].text, new RegExp("doc " + d + "\\b"));
+    a.match(lib.description, /saat Staying Alive in Avalanche Terrain/);
+    a.match(body.system[0].text, /Never make a go or no-go call/);
+    a.match(body.system[0].text, /Never tell them a slope, route or plan is safe/);
+    a.match(body.system[0].text, /You are not a wilderness doctor\. .*Never diagnose/);
     a.match(body.system[0].text, /follow Tactical Barbell and say that Westside differs/);
     a.ok(!body.tool_choice, "the model decides whether to search");
   } finally { globalThis.fetch = orig }
