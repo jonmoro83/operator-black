@@ -31,12 +31,17 @@ function cpzBody(){
 }
 function cpzAsk(said){
   if(!cpz||cpz.busy) return false;
+  // What was said goes into the talk only once the coach has answered it, so a retry
+  // after a dropped connection does not send it twice.
+  const talk0=cpz.talk.length;
   if(said) cpz.talk.push({who:'you',text:said});
+  const undo=()=>{ if(cpz) cpz.talk.length=Math.min(cpz.talk.length,talk0) };
   cpz.busy=true; cpz.err=''; render();
+  const t0=Date.now();
   api('POST','/coach/plan',cpzBody()).then(r=>{
     if(!cpz) return;
     cpz.busy=false;
-    if(!r||r.error){ cpz.err=(r&&r.error)||'The coach did not answer. Try again.'; render(); return }
+    if(!r||r.error){ undo(); cpz.err=(r&&r.error)||'The coach did not answer. Try again.'; render(); return }
     if(r.used!=null) coach.used=r.used;
     cpz.msg=r.message||''; cpz.cites=r.cites||[];
     if(r.message) cpz.talk.push({who:'coach',text:r.message});
@@ -44,11 +49,15 @@ function cpzAsk(said){
     else if(r.mode==='book'){ cpz.book=r.book; cpz.step='book' }
     else if(r.mode==='plan'){
       const errs=cpCheck(r.plan);
-      if(errs.length){ cpz.err='The coach wrote something the app cannot run: '+errs[0]+' Try again.'; render(); return }
+      if(errs.length){ undo(); cpz.err='The coach wrote something the app cannot run: '+errs[0]+' Try again.'; render(); return }
       cpz.draft=r.plan; cpz.q=[]; cpz.book=''; cpz.step='draft'; cpz.wk=1;
     }
     cpzKeep(); render(); window.scrollTo(0,0);
-  }).catch(e=>{ if(cpz){ cpz.busy=false; cpz.err=e&&e.status===429?'The coach has reached this month’s cap.':'That did not go through. Try again.' } render() });
+  }).catch(e=>{ undo(); if(cpz){ cpz.busy=false; const s=Math.round((Date.now()-t0)/1000);
+    // Say what went wrong and when, so a failure can be told apart from the next one.
+    cpz.err=e&&e.status===429?'The coach has reached this month’s cap.'
+      :e&&e.status?`The server answered with an error (HTTP ${e.status}) after ${s} s. Try again.`
+      :`The connection dropped after ${s} s, before the coach finished. Try again; your answers are kept.` } render() });
   return true;
 }
 

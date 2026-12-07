@@ -46,6 +46,16 @@ check of 2026-10-02, the plyo PDF, interval alert lateness, and alerts with the 
 
 ## Next up
 
+- **Coach plans dropped on the phone (reported 2026-12-07: "That did not go through" on
+  the questions screen).** Fixed in 3.113. The first call (questions) was logged; the
+  plan call left no `coach_fill` row at all, so the client had gone and the Worker went
+  with it. Cause: the heartbeat response was `application/json`, which Cloudflare
+  compresses, and the compressor held the one-byte spaces back, so Safari saw a minute
+  of silence and dropped it. Now `text/event-stream` with `no-transform`, a space at once
+  and every 5 s; effort medium and three search rounds to shorten the wait. The page
+  names the failure (HTTP status or a dropped connection, with seconds) and only keeps
+  what was said once the coach answers, so a retry does not send it twice. **Owed:**
+  confirmation on the phone; the edge behaviour cannot be tested here.
 - **Coach-built plans and a daily message (asked 2026-12-07).** Shipped in 3.112.
   Plans: "allow the coach to build a custom plan for a user using all of the information
   available ... Keep all of the existing predefined plans". Jon chose, from previews, a

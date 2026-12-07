@@ -6,6 +6,10 @@
 // package.json's version has to match the top entry (a test enforces it, and the deploy
 // tag carries it), so the two move together.
 const RELEASES=[
+  {v:'3.113',date:'2026-12-07',title:"Coach plans finish on the phone",items:[
+    "Fixed: asking the coach to draft a plan could fail on a phone with \u201cThat did not go through\u201d while it was still writing. The connection is now kept open the whole time.",
+    "If a connection does drop, the message says so and how long it waited, and trying again sends your answers once. An answer you typed yourself stays in its box.",
+  ]},
   {v:'3.112',date:'2026-12-07',title:"The coach builds your plan, and a word each day",items:[
     "Choose has a new option beside the books' programs: Have the coach build my plan. Say what you're training for in your own words. The coach asks what it needs, reads Tactical Barbell, Westside and MTI, and drafts a plan day by day. You read it week by week, tell it what to change, and nothing is scheduled until you make it active.",
     "A coach-built plan runs like any program: barbell lifts as a percentage of your max, with the weight, plates, set ticks and rest timer; the app's conditioning sessions with their timers; and anything else as an item you tick off. If a book program already fits, the coach says so instead of writing a copy of it.",

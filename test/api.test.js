@@ -2469,6 +2469,10 @@ test("the plan coach writes a plan in the app's terms, checked, and repairs it o
     a.match(calls[0].body.messages[0].content, /squat \| Squat \| max 315 \| variants: high \(High bar\), box \(Box squat\)/);
     a.match(calls[0].body.system, /Loads are always percentages of a max/);
     a.equal(env.DB.fills.length, 1); a.equal(body.used, 1);
+    // An event stream marked no-transform: Cloudflare compressed the JSON one in 3.112 and
+    // held the keep-alive spaces back until the phone gave up.
+    a.match(res.headers.get("content-type"), /^text\/event-stream/);
+    a.match(res.headers.get("cache-control"), /no-transform/);
   } finally { globalThis.fetch = orig }
 });
 

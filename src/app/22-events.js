@@ -583,7 +583,7 @@ document.getElementById('main').addEventListener('click',e=>{
   if(a==='cpzway'){cpz.way[b.dataset.id]=b.dataset.v;render();return}
   if(a==='cpzgoal'){const t=(document.getElementById('cpz-aim')||{}).value||'';if(!t.trim()){cpz.err='Say what you are training for first.';render();return}
     if(t.trim()!==cpz.aim){cpz.aim=t.trim();cpz.talk=[];cpz.draft=null;cpz.q=[]}cpzAsk();return}
-  if(a==='cpzanswer'){const said=cpz.q.map((x,i)=>{const own=((document.getElementById('cpz-q'+i)||{}).value||'').trim();const v=own||cpz.ans[i];return v?x.q+' '+v:''}).filter(Boolean).join('\n');
+  if(a==='cpzanswer'){const said=cpz.q.map((x,i)=>{const own=((document.getElementById('cpz-q'+i)||{}).value||'').trim();if(own)cpz.ans[i]=own;const v=own||cpz.ans[i];return v?x.q+' '+v:''}).filter(Boolean).join('\n');
     if(!said){cpz.err='Answer at least one, or say "you decide".';render();return}cpzAsk(said);return}
   if(a==='cpzfb'){const t=((document.getElementById('cpz-fb')||{}).value||'').trim();if(!t){cpz.err='Say what you would change.';render();return}cpzAsk(t);return}
   if(a==='cpzanyway'){cpzAsk('I would still like a plan written for me rather than that program.');return}

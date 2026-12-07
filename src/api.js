@@ -1432,10 +1432,10 @@ async function suggestSessions(request, env, user) {
    the person makes it active.
 
    A plan is long to write, so the reply can take a few minutes. The response is a stream
-   that sends a space every ten seconds until the JSON is ready, which keeps a phone's
+   that sends a space every five seconds, from the first moment, until the JSON is ready, which keeps a phone's
    connection open; leading whitespace is still valid JSON. Errors therefore come back
    as {error} with a 200. */
-const CP_WEEKS = 16, CP_TALK = 16, CP_SEARCHES = 4;
+const CP_WEEKS = 16, CP_TALK = 16, CP_SEARCHES = 3;
 const CP_SYSTEM = `You are a strength and conditioning coach writing a training plan for one person, inside their own training app. You work in the Tactical Barbell system, and you also draw on Mountain Tactical Institute (articles and member training plans) and Westside Barbell.
 
 Sources, in order of authority:
@@ -1579,7 +1579,7 @@ async function coachPlanCall(request, env, user) {
   const work = async () => {
     const messages = [{ role: "user", content }];
     const payload = { model: COACH_MODEL, max_tokens: 32000, system: CP_SYSTEM, messages, tools: [LIB_TOOL, ARTICLE_TOOL],
-      output_config: { effort: "high", format: { type: "json_schema", schema } } };
+      output_config: { effort: "medium", format: { type: "json_schema", schema } } };
     let data, repaired = false, out;
     for (let round = 0; ; ) {
       const res = await fetch("https://api.anthropic.com/v1/messages", { method: "POST",
@@ -1628,10 +1628,17 @@ async function coachPlanCall(request, env, user) {
     await log(1, out, data.model);
     return { ...out, used: used + 1, cap: COACH_CAP };
   };
-  // A space every ten seconds until the answer is ready.
+  /* A space at once and every five seconds until the answer is ready. The first version
+     (3.112) sent them as application/json every ten, and on the phone the plan step
+     failed with nothing logged (2026-12-07): Cloudflare compresses JSON, and its
+     compressor held the single spaces back, so nothing reached the phone and Safari
+     dropped a request that had been silent for a minute; the Worker went with it. An
+     event stream marked no-transform is not compressed or buffered. The body is still
+     JSON after leading whitespace, so the page reads it the same way. */
   const { readable, writable } = new TransformStream();
   const w = writable.getWriter(), enc = new TextEncoder();
-  const beat = setInterval(() => { w.write(enc.encode(" ")).catch(() => {}) }, 10000);
+  w.write(enc.encode(" ")).catch(() => {});
+  const beat = setInterval(() => { w.write(enc.encode(" ")).catch(() => {}) }, 5000);
   (async () => {
     let r;
     try { r = await work() } catch { r = { error: "The coach could not finish that plan. Try again." } }
@@ -1639,7 +1646,7 @@ async function coachPlanCall(request, env, user) {
     await w.write(enc.encode(JSON.stringify(r))).catch(() => {});
     await w.close().catch(() => {});
   })();
-  return new Response(readable, { status: 200, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
+  return new Response(readable, { status: 200, headers: { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store, no-transform", "x-accel-buffering": "no" } });
 }
 
 function logCoach(env, x) {

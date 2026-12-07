@@ -204,3 +204,23 @@ test("Today shows the coach's message for the day, and Got it puts it away until
     a.equal(x.dailyCard(), "", "off in Setup");
   } finally { globalThis.fetch = orig }
 });
+
+// 2026-12-07, on the phone: the plan step failed with "That did not go through". A retry
+// must not send the answers twice, and the message says what happened.
+test("a dropped plan request says so, and a retry sends the answers once", async () => {
+  const x = app(); x.plan.coachPlan = null; x.plan.coachDaily = false; x.bump(); onChoose(x);
+  const sent = [], orig = globalThis.fetch;
+  let fail = true;
+  globalThis.fetch = async (url, init) => { sent.push(JSON.parse(init.body));
+    if (fail) throw new TypeError("Load failed");
+    return { ok: true, status: 200, type: "basic", json: async () => ({ mode: "plan", message: "Here.", plan: sample(2) }) } };
+  try {
+    x.cpzOpen(); x.cpz.aim = "Selection."; x.cpz.q = [{ q: "Days?", options: ["4"] }]; x.cpz.step = "ask";
+    x.cpzAsk("Days? 4"); await later();
+    a.match(x.cpz.err, /The connection dropped after \d+ s, before the coach finished/);
+    a.equal(x.cpz.talk.length, 0, "not kept as said");
+    fail = false; x.cpzAsk("Days? 4"); await later();
+    a.deepEqual(sent[1].talk.map((t) => t.text), ["Days? 4"], "sent once");
+    a.equal(x.cpz.step, "draft");
+  } finally { globalThis.fetch = orig }
+});

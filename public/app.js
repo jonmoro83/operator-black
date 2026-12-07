@@ -2,7 +2,7 @@
 "use strict";
 // Stamped by build.js from public/releases.js: the newest release, and the address the
 // What's new page loads the notes from. Do not edit here.
-const APP_VERSION="3.112", RELEASES_SRC="/releases.js?b=2b20a26244";
+const APP_VERSION="3.113", RELEASES_SRC="/releases.js?b=09e1e8d234";
 /* ---------------- program templates ----------------
 Two independent choices, which is how the books actually present it. TB II's sample weeks
 are headed "Black + Zulu", "Black + Operator", "Black + Fighter": the strength template
@@ -13148,12 +13148,17 @@ function cpzBody(){
 }
 function cpzAsk(said){
   if(!cpz||cpz.busy) return false;
+  // What was said goes into the talk only once the coach has answered it, so a retry
+  // after a dropped connection does not send it twice.
+  const talk0=cpz.talk.length;
   if(said) cpz.talk.push({who:'you',text:said});
+  const undo=()=>{ if(cpz) cpz.talk.length=Math.min(cpz.talk.length,talk0) };
   cpz.busy=true; cpz.err=''; render();
+  const t0=Date.now();
   api('POST','/coach/plan',cpzBody()).then(r=>{
     if(!cpz) return;
     cpz.busy=false;
-    if(!r||r.error){ cpz.err=(r&&r.error)||'The coach did not answer. Try again.'; render(); return }
+    if(!r||r.error){ undo(); cpz.err=(r&&r.error)||'The coach did not answer. Try again.'; render(); return }
     if(r.used!=null) coach.used=r.used;
     cpz.msg=r.message||''; cpz.cites=r.cites||[];
     if(r.message) cpz.talk.push({who:'coach',text:r.message});
@@ -13161,11 +13166,15 @@ function cpzAsk(said){
     else if(r.mode==='book'){ cpz.book=r.book; cpz.step='book' }
     else if(r.mode==='plan'){
       const errs=cpCheck(r.plan);
-      if(errs.length){ cpz.err='The coach wrote something the app cannot run: '+errs[0]+' Try again.'; render(); return }
+      if(errs.length){ undo(); cpz.err='The coach wrote something the app cannot run: '+errs[0]+' Try again.'; render(); return }
       cpz.draft=r.plan; cpz.q=[]; cpz.book=''; cpz.step='draft'; cpz.wk=1;
     }
     cpzKeep(); render(); window.scrollTo(0,0);
-  }).catch(e=>{ if(cpz){ cpz.busy=false; cpz.err=e&&e.status===429?'The coach has reached this month’s cap.':'That did not go through. Try again.' } render() });
+  }).catch(e=>{ undo(); if(cpz){ cpz.busy=false; const s=Math.round((Date.now()-t0)/1000);
+    // Say what went wrong and when, so a failure can be told apart from the next one.
+    cpz.err=e&&e.status===429?'The coach has reached this month’s cap.'
+      :e&&e.status?`The server answered with an error (HTTP ${e.status}) after ${s} s. Try again.`
+      :`The connection dropped after ${s} s, before the coach finished. Try again; your answers are kept.` } render() });
   return true;
 }
 
@@ -13822,7 +13831,7 @@ document.getElementById('main').addEventListener('click',e=>{
   if(a==='cpzway'){cpz.way[b.dataset.id]=b.dataset.v;render();return}
   if(a==='cpzgoal'){const t=(document.getElementById('cpz-aim')||{}).value||'';if(!t.trim()){cpz.err='Say what you are training for first.';render();return}
     if(t.trim()!==cpz.aim){cpz.aim=t.trim();cpz.talk=[];cpz.draft=null;cpz.q=[]}cpzAsk();return}
-  if(a==='cpzanswer'){const said=cpz.q.map((x,i)=>{const own=((document.getElementById('cpz-q'+i)||{}).value||'').trim();const v=own||cpz.ans[i];return v?x.q+' '+v:''}).filter(Boolean).join('\n');
+  if(a==='cpzanswer'){const said=cpz.q.map((x,i)=>{const own=((document.getElementById('cpz-q'+i)||{}).value||'').trim();if(own)cpz.ans[i]=own;const v=own||cpz.ans[i];return v?x.q+' '+v:''}).filter(Boolean).join('\n');
     if(!said){cpz.err='Answer at least one, or say "you decide".';render();return}cpzAsk(said);return}
   if(a==='cpzfb'){const t=((document.getElementById('cpz-fb')||{}).value||'').trim();if(!t){cpz.err='Say what you would change.';render();return}cpzAsk(t);return}
   if(a==='cpzanyway'){cpzAsk('I would still like a plan written for me rather than that program.');return}
