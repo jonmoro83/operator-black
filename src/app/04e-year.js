@@ -12,7 +12,9 @@ start follows from the lengths before it, and is pinned when the one before it s
 Only the first is ever acted on. The rest are a plan, changed freely until they start. */
 let yrSel=-1, yrAdd=null, yg=null;
 
-function yrItems(){ const q=plan.nextPrograms; return Array.isArray(q)?q.filter(it=>it&&(it.off||CPROTO[it.cproto])):[] }
+// A coach-built plan has no conditioning protocol of its own; until 3.118 this filter
+// dropped one that was lined up, so it never started.
+function yrItems(){ const q=plan.nextPrograms; return Array.isArray(q)?q.filter(it=>it&&(it.off||(it.coach&&Array.isArray(it.coach.weeks)&&it.coach.weeks.length)||CPROTO[it.cproto])):[] }
 // Cycles before the retest: the item's own, or the beginner path's one 9-week block, or
 // the book's two (TB I p33).
 function itemCycles(it){ return it.cycles||(it.path==='tb1beg'?1:DEF.testEvery) }

@@ -175,8 +175,12 @@ test("making it active asks how to get each missing max, then lines it up like a
   let h = x.cpzView();
   a.match(h, /Maxes it needs/); a.match(h, /Power clean/); a.match(h, /Test it on the first session/);
   x.chzOpen("next");
+  a.match(h, /When do you want to start\?/, "the coach asks, and nothing is chosen for them");
+  a.equal(x.cpzGo(), false); a.match(x.cpzView(), /Choose when it starts/);
+  x.cpz.when = "end";
   a.ok(x.cpzGo());
   a.equal(x.cpz, null); a.equal(x.plan.cpDraft, undefined, "the draft is done with");
+  a.equal(x.yrItems().length, 1, "a lined-up coach plan stays in the queue (it was dropped before 3.118)");
   const q = x.plan.nextPrograms[0];
   a.equal(q.coach.name, "Ruck Selection Prep"); a.deepEqual(q.cpMaxWay, {});
   a.equal(x.itemWeeks(q), 3); a.equal(x.pickLine(q), "Ruck Selection Prep, 3 weeks, coach-built");
@@ -184,7 +188,7 @@ test("making it active asks how to get each missing max, then lines it up like a
   const next = x.planFor({ start: q.start, mode: "carry" }, x.pickPatch(q));
   a.equal(next.coachPlan.weeks.length, 3); a.equal(next.bridge, false);
   // And a book program after it carries none of it.
-  const book = x.planFor({ start: q.start, mode: "carry" }, x.pickPatch({ stempl: "operator", cproto: "tb2", why: [] }));
+  const book = x.planFor({ start: q.start, mode: "carry" }, x.pickPatch({ stempl: "operator", cproto: "black", why: [] }));
   a.equal(book.coachPlan, undefined);
 });
 
@@ -275,4 +279,48 @@ test("on a book program the weekly review is not asked for; the Monday debrief s
   const orig = globalThis.fetch, sent = [];
   globalThis.fetch = async (url) => { sent.push(String(url)); return { ok: true, status: 200, json: async () => ({}) } };
   try { x.debriefCard(); a.deepEqual(sent, []); a.equal(x.reviewBody(), null) } finally { globalThis.fetch = orig }
+});
+
+/* When it starts (asked 2026-12-07): "have the coach schedule a new plan right away or on
+   a user defined date ... If they want to replace their current calendar then they should
+   be able to do so." */
+function activeDraft(today) {
+  const x = app(); x.plan.coachPlan = null; x.plan.coachDaily = false; x.setToday(today); x.bump(); onChoose(x);
+  x.cpzOpen(); x.cpz.draft = sample(3); x.cpz.step = "active";
+  return x;
+}
+test("right away replaces the current program this week and keeps it in history", () => {
+  const x = activeDraft("2026-11-04");                       // a Wednesday
+  const was = x.progName();
+  a.match(x.cpzView(), /Monday and Tuesday are already behind you/);
+  x.cpz.when = "now";
+  a.ok(x.cpzGo());
+  a.equal(x.plan.startMonday, "2026-11-02"); a.equal(x.plan.coachPlan.name, "Ruck Selection Prep");
+  a.ok(Object.values(x.programs).some((p) => p.name === was && p.end === "2026-11-01"), "the old program is in history");
+  a.equal(x.weekOf("2026-11-04").kind, "coach");
+  a.equal(x.view, "today");
+});
+
+test("a date of their own lines it up from that Monday; the current program stops there", () => {
+  const x = activeDraft("2026-11-04");
+  x.cpz.when = "date";
+  x.cpz.whenDate = "2026-10-26"; a.equal(x.cpzGo(), false, "not a past week");
+  x.cpz.whenDate = "2026-11-23";
+  a.match(x.cpzView(), /Starts <b>Mon 11\/23<\/b>/);
+  a.ok(x.cpzGo());
+  a.equal(x.plan.nextPrograms[0].start, "2026-11-23"); a.ok(x.plan.nextPrograms[0].coach);
+  a.equal(x.nextQueued().start, "2026-11-23");
+});
+
+test("what is lined up after it is kept behind the plan, or cleared", () => {
+  let x = activeDraft("2026-11-04");
+  x.plan.nextPrograms = [{ stempl: "operator", cproto: "black", why: [] }]; x.bump();
+  a.match(x.cpzView(), /Lined up after it: Operator/);
+  x.cpz.when = "next"; a.ok(x.cpzGo());
+  a.deepEqual(x.plan.nextPrograms.map((q) => (q.coach ? "coach" : q.stempl)), ["coach", "operator"]);
+  a.equal(x.plan.nextPrograms[0].start, "2026-11-09");
+  x = activeDraft("2026-11-04");
+  x.plan.nextPrograms = [{ stempl: "operator", cproto: "black", why: [] }]; x.bump();
+  x.cpz.when = "now"; x.cpz.keepQ = false; a.ok(x.cpzGo());
+  a.deepEqual(x.plan.nextPrograms, [], "cleared");
 });

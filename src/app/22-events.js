@@ -68,6 +68,7 @@ document.addEventListener('input',e=>{
   if(t.dataset.startpick){ const v=t.value&&mondayOf(t.value), k=t.dataset.startpick; if(!progStartOk(v)) return;
     if(k==='chzstart'&&chz) chz.start=v; else if(k==='ygfrom'&&yg) yg.from=v; else if(k==='yrfrom') yrStartAt(v);
     render(); return; }
+  if(t.dataset.cpzdate&&cpz){ cpz.whenDate=t.value?mondayOf(t.value):''; cpz.when='date'; cpz.err=''; render(); return; }
   if(t.dataset.yg&&yg){ yg.date=t.value||yg.date; render(); return; }
   if(t.dataset.np&&newProg){ const k=t.dataset.np; newProg[k]=k==='start'?(t.value?mondayOf(t.value):newProg.start):t.value; newProg.arm=false; newProg.err=null; if(k==='mode') render(); return; }
   if(viewing&&(t.dataset.bind||t.dataset.pbind||t.dataset.cmax||t.dataset.accday)){ readOnly(); return; }
@@ -582,6 +583,8 @@ document.getElementById('main').addEventListener('click',e=>{
   if(a==='cpzwk'){cpz.wk=+b.dataset.v;render();return}
   if(a==='cpzans'){const i=+b.dataset.i;cpz.ans[i]=cpz.ans[i]===b.dataset.v?undefined:b.dataset.v;render();return}
   if(a==='cpzway'){cpz.way[b.dataset.id]=b.dataset.v;render();return}
+  if(a==='cpzwhen'){cpz.when=b.dataset.v;cpz.err='';render();return}
+  if(a==='cpzkeepq'){cpz.keepQ=b.dataset.v==='1';render();return}
   if(a==='cpzgoal'){const t=(document.getElementById('cpz-aim')||{}).value||'';if(!t.trim()){cpz.err='Say what you are training for first.';render();return}
     if(t.trim()!==cpz.aim){cpz.aim=t.trim();cpz.talk=[];cpz.draft=null;cpz.q=[]}cpzAsk();return}
   if(a==='cpzanswer'){const said=cpz.q.map((x,i)=>{const own=((document.getElementById('cpz-q'+i)||{}).value||'').trim();if(own)cpz.ans[i]=own;const v=own||cpz.ans[i];return v?x.q+' '+v:''}).filter(Boolean).join('\n');

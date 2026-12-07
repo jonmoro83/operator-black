@@ -6,6 +6,12 @@
 // package.json's version has to match the top entry (a test enforces it, and the deploy
 // tag carries it), so the two move together.
 const RELEASES=[
+  {v:'3.118',date:'2026-12-07',title:"Start a coach plan when you choose",items:[
+    "When you make a coach-built plan active, the coach now asks when you want to start: right away, next Monday, when your current program ends, or on a date you pick.",
+    "Right away replaces your current program this week; it is kept in your history. Next Monday or a date of your own lets your current program run until then and stops it there. When it ends replaces nothing.",
+    "If other programs are lined up after it, keep them after the coach's plan or clear them.",
+    "Fixed: a coach-built plan lined up to start later was dropped from the queue and never started.",
+  ]},
   {v:'3.117',date:'2026-12-07',title:"The coach reviews your plan every week",items:[
     "On a plan the coach built for you, the first time you open Today in a new week, the coach reads last week against the plan: what you did and missed, how your sets moved, your sleep, soreness and stress.",
     "When your log gives a reason, it adjusts the next two weeks itself: lighter where sets ground out, trimmed after poor sleep, a missed session moved rather than piled on. A good week changes nothing.",

@@ -12,8 +12,8 @@ let cpz=null;
 function cpzSaved(){ const d=plan.cpDraft; return d&&typeof d==='object'&&d.aim?d:null }
 function cpzOpen(){
   const d=cpzSaved();
-  cpz=d?{step:d.draft?'draft':d.q&&d.q.length?'ask':d.book?'book':'goal',aim:d.aim,talk:(d.talk||[]).slice(),q:d.q||[],draft:d.draft||null,book:d.book||'',msg:d.msg||'',cites:d.cites||[],ans:{},wk:1,way:{},when:'next'}
-       :{step:'goal',aim:String((plan.programGoals||{}).aim||''),talk:[],q:[],draft:null,book:'',msg:'',cites:[],ans:{},wk:1,way:{},when:'next'};
+  cpz=d?{step:d.draft?'draft':d.q&&d.q.length?'ask':d.book?'book':'goal',aim:d.aim,talk:(d.talk||[]).slice(),q:d.q||[],draft:d.draft||null,book:d.book||'',msg:d.msg||'',cites:d.cites||[],ans:{},wk:1,way:{},when:''}
+       :{step:'goal',aim:String((plan.programGoals||{}).aim||''),talk:[],q:[],draft:null,book:'',msg:'',cites:[],ans:{},wk:1,way:{},when:''};
   return true;
 }
 function cpzKeep(){ mutatePlan(p=>{ p.cpDraft={aim:cpz.aim,talk:cpz.talk.slice(-16),q:cpz.q,draft:cpz.draft,book:cpz.book,msg:cpz.msg,cites:cpz.cites,at:realToday(),ts:Date.now()} }) }
@@ -114,7 +114,7 @@ function cpzView(){
     return head+`<div class="card"><div class="row between"><span class="small muted">The coach says a book program already fits</span><span class="chip blue">Book</span></div><h2 class="chz-pick">${esc(T.name||c.book)}</h2><p style="margin:0">${esc(c.msg)}</p></div>`
       +err+busy+`<div class="row"><button class="btn primary" data-act="cpzbook">Choose it with the questions</button><button class="btn" data-act="cpzanyway"${c.busy?' disabled':''}>Write me a plan anyway</button></div>`;
   }
-  if(c.step==='active') return head+cpzActivate();
+  if(c.step==='active') return head+cpzActivate(err);
   return head+cpzDraftView(said,err,busy);
 }
 function cpzItem(it){
@@ -139,14 +139,51 @@ function cpzDraftView(said,err,busy){
     +`<div class="row"><button class="btn ghost sm" data-act="cpzforget">Discard this draft</button></div>`;
 }
 // Movements with no max: enter one, or test it on the first session that has it.
-function cpzActivate(){
+function cpzActivate(err){
   const c=cpz, P=c.draft, ids=Object.keys(P.mv||{}).filter(id=>!cpMaxOf(id));
-  const ctx=chz&&chz.ctx==='now'?'now':'next', st=ctx==='now'?addDays(mondayOf(realToday()),7):chzStart();
   let h=`<div class="card"><div class="row between"><span class="small muted">Your coach-built plan</span><span class="chip blue">Coach</span></div><h2 class="chz-pick">${esc(P.name)} · ${P.weeks.length} weeks</h2>${P.summary?`<div class="small">${esc(P.summary)}</div>`:''}</div>`;
   if(ids.length) h+=`<div class="card" style="gap:8px"><h3>Maxes it needs</h3><p class="note" style="margin:0">These movements are loaded as a percentage of a max the app doesn’t have yet.</p>`
     +ids.map(id=>{ const way=c.way[id]||'test'; return `<div class="stack" style="gap:6px"><b>${esc(P.mv[id].name)}</b><div class="seg wide"><button class="segb${way==='test'?' on':''}" data-act="cpzway" data-id="${esc(id)}" data-v="test" aria-pressed="${way==='test'}">Test it on the first session</button><button class="segb${way==='enter'?' on':''}" data-act="cpzway" data-id="${esc(id)}" data-v="enter" aria-pressed="${way==='enter'}">I know my max</button></div>${way==='enter'?`<input type="number" inputmode="decimal" step="any" id="cpz-mx-${esc(id)}" placeholder="max, ${u()}" aria-label="${esc(P.mv[id].name)} max">`:''}</div>` }).join('')+`</div>`;
-  h+=`<div class="card"><h3>When it starts</h3><div class="small"><b>${esc(fmtD(st,true))}</b>${ctx==='now'?', next week. Your maxes carry over.':`, when ${esc(progName())} ends. It starts by itself that Monday, like any program you choose.`}</div></div>`;
+  h+=cpzWhenCard()+(err||'');
   return h+`<div class="chz-bar"><div class="row" style="flex-wrap:nowrap"><button class="btn" data-act="cpzstep" data-v="draft">Back to the draft</button><button class="btn primary" style="flex:1" data-act="cpzgo">Make it active</button></div></div>`;
+}
+/* When it starts. Asked 2026-12-07: "have the coach schedule a new plan right away or on
+   a user defined date. Coach should ask the user when they want to start the plan and
+   then adjust their calendar accordingly. If they want to replace their current
+   calendar then they should be able to do so." Nothing is chosen for them. Plans run
+   Monday to Sunday, so every start is a Monday:
+     now   this week: the current program stops now and goes to history, as Setup's
+           "start a new program" does (or, if it only began this week, is replaced)
+     next  next Monday, and date, a Monday of their own: the current program runs until
+           then and stops there
+     end   when the current program ends: nothing is replaced
+   Programs already lined up after it stay behind the plan, or are cleared. */
+function cpzWhen(){
+  const thisMon=mondayOf(realToday()), nextMon=addDays(thisMon,7), hs=progHandovers(), end=hs[hs.length-1].start;
+  const k=cpz.when||'', st=k==='now'?thisMon:k==='next'?nextMon:k==='end'?end:k==='date'&&progStartOk(cpz.whenDate)?cpz.whenDate:null;
+  return {k,st,thisMon,nextMon,end};
+}
+function cpzWhenCard(){
+  const c=cpz, w=cpzWhen(), cur=esc(progName()), q=yrItems();
+  const opt=(k,label,sub)=>`<button class="aim" data-act="cpzwhen" data-v="${k}" aria-pressed="${w.k===k}"><span><b>${label}</b><br><span class="small muted">${sub}</span></span></button>`;
+  const past=dow(realToday()), DN=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+  const behind=past===1?'Monday is':past===2?'Monday and Tuesday are':`Monday to ${DN[past-1]} are`;
+  let h=`<div class="card coach-t"><div class="lift-h"><h3>When do you want to start?</h3></div>
+  <p class="small" style="margin:0">Your coach\u2019s plan runs Monday to Sunday, so it starts on a Monday.</p>
+  <div class="stack" style="gap:4px">
+  ${opt('now','Right away',`This week, from ${esc(fmtD(w.thisMon,true))}. ${cur} stops now and is kept in your history.${past?` ${behind} already behind you, so week 1 starts partway through.`:''}`)}
+  ${opt('next','Next Monday',`${esc(fmtD(w.nextMon,true))}. ${cur} runs until then, and stops there.`)}
+  ${w.end>w.nextMon?opt('end',`When ${cur} ends`,`${esc(fmtD(w.end,true))}. Nothing is replaced.`):''}
+  ${opt('date','On a date I choose','Any Monday from next week on; another day starts that week.')}
+  </div>`;
+  if(c.when==='date') h+=`<label class="f">Start date<input type="date" id="cpz-date" data-cpzdate="1" min="${w.nextMon}" value="${esc(c.whenDate||'')}"></label>
+  ${c.whenDate&&!progStartOk(c.whenDate)?`<div class="small">Pick a date from ${esc(fmtD(w.nextMon,true))} on.</div>`:w.st?`<div class="small">Starts <b>${esc(fmtD(w.st,true))}</b>. ${w.st<w.end?`${cur} runs until then, and stops there.`:w.st>w.end?`${cur} carries on until then.`:'Nothing is replaced.'}</div>`:''}`;
+  if(q.length){
+    const keep=c.keepQ!==false;
+    h+=`<div class="stack" style="gap:6px;margin-top:6px"><b class="small">Lined up after it: ${esc(q.map(x=>x.off?'a week off':pickName(x)).join(', '))}</b>
+    <div class="seg wide"><button class="segb${keep?' on':''}" data-act="cpzkeepq" data-v="1" aria-pressed="${keep}">Keep them after this plan</button><button class="segb${keep?'':' on'}" data-act="cpzkeepq" data-v="0" aria-pressed="${!keep}">Clear them</button></div></div>`;
+  }
+  return h+`</div>`;
 }
 // The plan as a pick, so it is lined up or switched to by the same code as a book's.
 function cpzPick(){ return {coach:clone(cpz.draft),cpMaxWay:Object.assign({},cpz.way),why:[]} }
@@ -157,9 +194,22 @@ function cpzGo(){
     if(!(v>0)){ c.err=`Enter your ${c.draft.mv[id].name} max, or choose to test it.`; render(); return false }
     cpSetMax(id,v,'entered');
   }
-  if(!chz) chzOpen('next');
-  const pk=cpzPick();
-  const ok=chz.ctx==='now'?chzSwitch(pk):chzLineUp(pk);
-  if(ok){ cpz=null; mutatePlan(p=>{ delete p.cpDraft }) }
-  return ok;
+  const w=cpzWhen();
+  if(!w.k){ c.err='Choose when it starts.'; render(); return false }
+  if(!w.st){ c.err=`Pick a start date from ${fmtD(w.nextMon,true)} on.`; render(); return false }
+  const pk=cpzPick(), rest=(c.keepQ!==false?yrItems():[]).map(x=>{ const y=Object.assign({},x); delete y.start; return y });
+  const goals=chz&&chz.ctx!=='reason'?Object.assign({},chz.a):null;
+  if(goals) mutatePlan(p=>{ p.programGoals=Object.assign({},p.programGoals,{chooser:goals}) });
+  if(w.k==='now'){
+    const np={name:pk.coach.name||'Coach-built plan',start:w.thisMon,mode:'carry'}, patch=pickPatch(pk,rest);
+    if(plan.startMonday>=w.thisMon){ plan=planFor(np,patch); planV++; queueWrite('plan/main',()=>plan) }  // began this week: replaced
+    else { const err=beginProgram(np,patch); if(err){ c.err=err; render(); return false } }
+    chz=null; cpz=null; mutatePlan(p=>{ delete p.cpDraft }); sel=realToday(); view='today';
+    return true;
+  }
+  if(!(w.st>plan.startMonday)){ c.err=`${progName()} starts ${fmtD(plan.startMonday,true)}. Pick a later date, or Right away.`; render(); return false }
+  const o=Object.assign(pickOf(pk),{start:w.st});
+  mutatePlan(p=>{ p.nextPrograms=[o].concat(rest); delete p.cpDraft });
+  chz=null; cpz=null; chzDone={line:pickLine(pk),start:w.st};
+  return true;
 }

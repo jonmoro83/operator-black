@@ -46,6 +46,19 @@ check of 2026-10-02, the plyo PDF, interval alert lateness, and alerts with the 
 
 ## Next up
 
+- **Coach plans start when you choose (asked 2026-12-07: "have the coach schedule a new
+  plan right away or on a user defined date. Coach should ask the user when they want to
+  start the plan and then adjust their calendar accordingly. If they want to replace
+  their current calendar then they should be able to do so.").** Shipped in 3.118. Make it
+  active now asks, with nothing preselected: right away (`beginProgram` from this Monday,
+  the current program archived; replaced in place if it began this week), next Monday or
+  a Monday of their own (lined up as `nextPrograms[0]` with that start, so the current
+  program stops there), or when the current program ends (the handover). What was lined
+  up after it is kept behind the plan or cleared. Plans stay Monday-aligned: starting
+  midweek says the earlier days are behind you. **Fixed with it:** `yrItems` filtered
+  queue items by conditioning protocol, and a coach plan has none, so a lined-up coach
+  plan (3.112 to 3.117) silently dropped out and never started. The Guide now describes
+  coach-built plans, so the coach can explain them.
 - **Weekly review of a coach-built plan (asked 2026-12-07: "Will the coach check-in and
   review weekly? Maybe make adjustments as the program goes along.").** Shipped in 3.117.
   Jon: "The coach should make adjustments to a coach developed plan only. If a user is

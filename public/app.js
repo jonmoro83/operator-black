@@ -2,7 +2,7 @@
 "use strict";
 // Stamped by build.js from public/releases.js: the newest release, and the address the
 // What's new page loads the notes from. Do not edit here.
-const APP_VERSION="3.117", RELEASES_SRC="/releases.js?b=9e21c1bb73";
+const APP_VERSION="3.118", RELEASES_SRC="/releases.js?b=991f7e4fc1";
 /* ---------------- program templates ----------------
 Two independent choices, which is how the books actually present it. TB II's sample weeks
 are headed "Black + Zulu", "Black + Operator", "Black + Fighter": the strength template
@@ -4822,7 +4822,9 @@ start follows from the lengths before it, and is pinned when the one before it s
 Only the first is ever acted on. The rest are a plan, changed freely until they start. */
 let yrSel=-1, yrAdd=null, yg=null;
 
-function yrItems(){ const q=plan.nextPrograms; return Array.isArray(q)?q.filter(it=>it&&(it.off||CPROTO[it.cproto])):[] }
+// A coach-built plan has no conditioning protocol of its own; until 3.118 this filter
+// dropped one that was lined up, so it never started.
+function yrItems(){ const q=plan.nextPrograms; return Array.isArray(q)?q.filter(it=>it&&(it.off||(it.coach&&Array.isArray(it.coach.weeks)&&it.coach.weeks.length)||CPROTO[it.cproto])):[] }
 // Cycles before the retest: the item's own, or the beginner path's one 9-week block, or
 // the book's two (TB I p33).
 function itemCycles(it){ return it.cycles||(it.path==='tb1beg'?1:DEF.testEvery) }
@@ -12072,6 +12074,7 @@ function vGuideHtml(){
   <div class="card guide"><h3>What the app works out for you</h3>
   <p><b>The end-of-cycle review.</b> At the end of every block each lift gets a suggested next max \u2014 lower 5%, hold, the standard increase, or a bigger jump \u2014 from your grinders, missed sets, per-set effort on the heavy weeks, average readiness and any pain logged. It shows the arithmetic it used, and nothing is applied until you approve it, lift by lift.</p>
   <p><b>The coach’s message for the day</b> sits at the top of Today: a few lines about what today’s session is for, something you did recently, or how far off your goal is. It is written once a day from your log, and can be turned off in Setup.</p>
+  <p><b>A plan the coach builds for you</b> starts from Choose: <b>Have the coach build my plan</b>. Say what you are training for; the coach asks what it needs, then writes a plan day by day from the books and MTI's plans, using the app's lifts at a percentage of your max and its conditioning sessions. Read it, say what you would change, and it revises the draft. Nothing is scheduled until <b>Make it active</b>, where the coach asks when to start: <b>right away</b> (this week; your current program stops and is kept in your history), <b>next Monday</b> or <b>a date you choose</b> (your current program runs until then and stops there), or <b>when your current program ends</b> (nothing is replaced). Programs already lined up after it stay behind the plan, or you can clear them.</p>
   <p><b>The weekly debrief</b> arrives on a Monday and reads the week you have just finished: what you did, what you missed, and what is worth noticing before you repeat it. It only suggests: on a Tactical Barbell or MTI program, any change is yours to make. On a plan the coach built for you, it is a <b>weekly review</b> instead, written the first time you open Today in a new week: the coach reads last week against the plan and, when your log gives a reason (missed sessions, sets grinding, poor sleep, soreness), adjusts the next two weeks itself. The review lists every change, the days already behind you stay as they were, and <b>Undo these changes</b> puts the plan back. <b>The end-of-cycle report</b> takes the whole block, and the <b>six-month report</b> puts where you are now against where you were half a year ago.</p>
   <p><b>The coach</b> answers questions about your own log and can quote the books at you. It only ever suggests. A few suggestions come with an <b>Apply</b> button: a deload or retest week from next Monday, next cycle\u2019s max for a lift held or lowered 5%, an accessory job added to a training day, or your next conditioning session\u2019s format. The button says exactly what it will change, nothing happens until you tap it, and Undo follows. It never raises a max. <b>Earlier conversations</b>, at the bottom of Coach, is everything it has told you, by date.</p>
   <p><b>Status</b> is the same thing without the words \u2014 position in the cycle, adherence, strength and conditioning trends, bodyweight and the burn estimate, personal records, the climbing total, your pull-up rung and your benchmark.</p></div>
@@ -13204,8 +13207,8 @@ let cpz=null;
 function cpzSaved(){ const d=plan.cpDraft; return d&&typeof d==='object'&&d.aim?d:null }
 function cpzOpen(){
   const d=cpzSaved();
-  cpz=d?{step:d.draft?'draft':d.q&&d.q.length?'ask':d.book?'book':'goal',aim:d.aim,talk:(d.talk||[]).slice(),q:d.q||[],draft:d.draft||null,book:d.book||'',msg:d.msg||'',cites:d.cites||[],ans:{},wk:1,way:{},when:'next'}
-       :{step:'goal',aim:String((plan.programGoals||{}).aim||''),talk:[],q:[],draft:null,book:'',msg:'',cites:[],ans:{},wk:1,way:{},when:'next'};
+  cpz=d?{step:d.draft?'draft':d.q&&d.q.length?'ask':d.book?'book':'goal',aim:d.aim,talk:(d.talk||[]).slice(),q:d.q||[],draft:d.draft||null,book:d.book||'',msg:d.msg||'',cites:d.cites||[],ans:{},wk:1,way:{},when:''}
+       :{step:'goal',aim:String((plan.programGoals||{}).aim||''),talk:[],q:[],draft:null,book:'',msg:'',cites:[],ans:{},wk:1,way:{},when:''};
   return true;
 }
 function cpzKeep(){ mutatePlan(p=>{ p.cpDraft={aim:cpz.aim,talk:cpz.talk.slice(-16),q:cpz.q,draft:cpz.draft,book:cpz.book,msg:cpz.msg,cites:cpz.cites,at:realToday(),ts:Date.now()} }) }
@@ -13306,7 +13309,7 @@ function cpzView(){
     return head+`<div class="card"><div class="row between"><span class="small muted">The coach says a book program already fits</span><span class="chip blue">Book</span></div><h2 class="chz-pick">${esc(T.name||c.book)}</h2><p style="margin:0">${esc(c.msg)}</p></div>`
       +err+busy+`<div class="row"><button class="btn primary" data-act="cpzbook">Choose it with the questions</button><button class="btn" data-act="cpzanyway"${c.busy?' disabled':''}>Write me a plan anyway</button></div>`;
   }
-  if(c.step==='active') return head+cpzActivate();
+  if(c.step==='active') return head+cpzActivate(err);
   return head+cpzDraftView(said,err,busy);
 }
 function cpzItem(it){
@@ -13331,14 +13334,51 @@ function cpzDraftView(said,err,busy){
     +`<div class="row"><button class="btn ghost sm" data-act="cpzforget">Discard this draft</button></div>`;
 }
 // Movements with no max: enter one, or test it on the first session that has it.
-function cpzActivate(){
+function cpzActivate(err){
   const c=cpz, P=c.draft, ids=Object.keys(P.mv||{}).filter(id=>!cpMaxOf(id));
-  const ctx=chz&&chz.ctx==='now'?'now':'next', st=ctx==='now'?addDays(mondayOf(realToday()),7):chzStart();
   let h=`<div class="card"><div class="row between"><span class="small muted">Your coach-built plan</span><span class="chip blue">Coach</span></div><h2 class="chz-pick">${esc(P.name)} · ${P.weeks.length} weeks</h2>${P.summary?`<div class="small">${esc(P.summary)}</div>`:''}</div>`;
   if(ids.length) h+=`<div class="card" style="gap:8px"><h3>Maxes it needs</h3><p class="note" style="margin:0">These movements are loaded as a percentage of a max the app doesn’t have yet.</p>`
     +ids.map(id=>{ const way=c.way[id]||'test'; return `<div class="stack" style="gap:6px"><b>${esc(P.mv[id].name)}</b><div class="seg wide"><button class="segb${way==='test'?' on':''}" data-act="cpzway" data-id="${esc(id)}" data-v="test" aria-pressed="${way==='test'}">Test it on the first session</button><button class="segb${way==='enter'?' on':''}" data-act="cpzway" data-id="${esc(id)}" data-v="enter" aria-pressed="${way==='enter'}">I know my max</button></div>${way==='enter'?`<input type="number" inputmode="decimal" step="any" id="cpz-mx-${esc(id)}" placeholder="max, ${u()}" aria-label="${esc(P.mv[id].name)} max">`:''}</div>` }).join('')+`</div>`;
-  h+=`<div class="card"><h3>When it starts</h3><div class="small"><b>${esc(fmtD(st,true))}</b>${ctx==='now'?', next week. Your maxes carry over.':`, when ${esc(progName())} ends. It starts by itself that Monday, like any program you choose.`}</div></div>`;
+  h+=cpzWhenCard()+(err||'');
   return h+`<div class="chz-bar"><div class="row" style="flex-wrap:nowrap"><button class="btn" data-act="cpzstep" data-v="draft">Back to the draft</button><button class="btn primary" style="flex:1" data-act="cpzgo">Make it active</button></div></div>`;
+}
+/* When it starts. Asked 2026-12-07: "have the coach schedule a new plan right away or on
+   a user defined date. Coach should ask the user when they want to start the plan and
+   then adjust their calendar accordingly. If they want to replace their current
+   calendar then they should be able to do so." Nothing is chosen for them. Plans run
+   Monday to Sunday, so every start is a Monday:
+     now   this week: the current program stops now and goes to history, as Setup's
+           "start a new program" does (or, if it only began this week, is replaced)
+     next  next Monday, and date, a Monday of their own: the current program runs until
+           then and stops there
+     end   when the current program ends: nothing is replaced
+   Programs already lined up after it stay behind the plan, or are cleared. */
+function cpzWhen(){
+  const thisMon=mondayOf(realToday()), nextMon=addDays(thisMon,7), hs=progHandovers(), end=hs[hs.length-1].start;
+  const k=cpz.when||'', st=k==='now'?thisMon:k==='next'?nextMon:k==='end'?end:k==='date'&&progStartOk(cpz.whenDate)?cpz.whenDate:null;
+  return {k,st,thisMon,nextMon,end};
+}
+function cpzWhenCard(){
+  const c=cpz, w=cpzWhen(), cur=esc(progName()), q=yrItems();
+  const opt=(k,label,sub)=>`<button class="aim" data-act="cpzwhen" data-v="${k}" aria-pressed="${w.k===k}"><span><b>${label}</b><br><span class="small muted">${sub}</span></span></button>`;
+  const past=dow(realToday()), DN=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+  const behind=past===1?'Monday is':past===2?'Monday and Tuesday are':`Monday to ${DN[past-1]} are`;
+  let h=`<div class="card coach-t"><div class="lift-h"><h3>When do you want to start?</h3></div>
+  <p class="small" style="margin:0">Your coach\u2019s plan runs Monday to Sunday, so it starts on a Monday.</p>
+  <div class="stack" style="gap:4px">
+  ${opt('now','Right away',`This week, from ${esc(fmtD(w.thisMon,true))}. ${cur} stops now and is kept in your history.${past?` ${behind} already behind you, so week 1 starts partway through.`:''}`)}
+  ${opt('next','Next Monday',`${esc(fmtD(w.nextMon,true))}. ${cur} runs until then, and stops there.`)}
+  ${w.end>w.nextMon?opt('end',`When ${cur} ends`,`${esc(fmtD(w.end,true))}. Nothing is replaced.`):''}
+  ${opt('date','On a date I choose','Any Monday from next week on; another day starts that week.')}
+  </div>`;
+  if(c.when==='date') h+=`<label class="f">Start date<input type="date" id="cpz-date" data-cpzdate="1" min="${w.nextMon}" value="${esc(c.whenDate||'')}"></label>
+  ${c.whenDate&&!progStartOk(c.whenDate)?`<div class="small">Pick a date from ${esc(fmtD(w.nextMon,true))} on.</div>`:w.st?`<div class="small">Starts <b>${esc(fmtD(w.st,true))}</b>. ${w.st<w.end?`${cur} runs until then, and stops there.`:w.st>w.end?`${cur} carries on until then.`:'Nothing is replaced.'}</div>`:''}`;
+  if(q.length){
+    const keep=c.keepQ!==false;
+    h+=`<div class="stack" style="gap:6px;margin-top:6px"><b class="small">Lined up after it: ${esc(q.map(x=>x.off?'a week off':pickName(x)).join(', '))}</b>
+    <div class="seg wide"><button class="segb${keep?' on':''}" data-act="cpzkeepq" data-v="1" aria-pressed="${keep}">Keep them after this plan</button><button class="segb${keep?'':' on'}" data-act="cpzkeepq" data-v="0" aria-pressed="${!keep}">Clear them</button></div></div>`;
+  }
+  return h+`</div>`;
 }
 // The plan as a pick, so it is lined up or switched to by the same code as a book's.
 function cpzPick(){ return {coach:clone(cpz.draft),cpMaxWay:Object.assign({},cpz.way),why:[]} }
@@ -13349,11 +13389,24 @@ function cpzGo(){
     if(!(v>0)){ c.err=`Enter your ${c.draft.mv[id].name} max, or choose to test it.`; render(); return false }
     cpSetMax(id,v,'entered');
   }
-  if(!chz) chzOpen('next');
-  const pk=cpzPick();
-  const ok=chz.ctx==='now'?chzSwitch(pk):chzLineUp(pk);
-  if(ok){ cpz=null; mutatePlan(p=>{ delete p.cpDraft }) }
-  return ok;
+  const w=cpzWhen();
+  if(!w.k){ c.err='Choose when it starts.'; render(); return false }
+  if(!w.st){ c.err=`Pick a start date from ${fmtD(w.nextMon,true)} on.`; render(); return false }
+  const pk=cpzPick(), rest=(c.keepQ!==false?yrItems():[]).map(x=>{ const y=Object.assign({},x); delete y.start; return y });
+  const goals=chz&&chz.ctx!=='reason'?Object.assign({},chz.a):null;
+  if(goals) mutatePlan(p=>{ p.programGoals=Object.assign({},p.programGoals,{chooser:goals}) });
+  if(w.k==='now'){
+    const np={name:pk.coach.name||'Coach-built plan',start:w.thisMon,mode:'carry'}, patch=pickPatch(pk,rest);
+    if(plan.startMonday>=w.thisMon){ plan=planFor(np,patch); planV++; queueWrite('plan/main',()=>plan) }  // began this week: replaced
+    else { const err=beginProgram(np,patch); if(err){ c.err=err; render(); return false } }
+    chz=null; cpz=null; mutatePlan(p=>{ delete p.cpDraft }); sel=realToday(); view='today';
+    return true;
+  }
+  if(!(w.st>plan.startMonday)){ c.err=`${progName()} starts ${fmtD(plan.startMonday,true)}. Pick a later date, or Right away.`; render(); return false }
+  const o=Object.assign(pickOf(pk),{start:w.st});
+  mutatePlan(p=>{ p.nextPrograms=[o].concat(rest); delete p.cpDraft });
+  chz=null; cpz=null; chzDone={line:pickLine(pk),start:w.st};
+  return true;
 }
 
 /* ---------------- copying something out of the app ----------------
@@ -13426,6 +13479,7 @@ document.addEventListener('input',e=>{
   if(t.dataset.startpick){ const v=t.value&&mondayOf(t.value), k=t.dataset.startpick; if(!progStartOk(v)) return;
     if(k==='chzstart'&&chz) chz.start=v; else if(k==='ygfrom'&&yg) yg.from=v; else if(k==='yrfrom') yrStartAt(v);
     render(); return; }
+  if(t.dataset.cpzdate&&cpz){ cpz.whenDate=t.value?mondayOf(t.value):''; cpz.when='date'; cpz.err=''; render(); return; }
   if(t.dataset.yg&&yg){ yg.date=t.value||yg.date; render(); return; }
   if(t.dataset.np&&newProg){ const k=t.dataset.np; newProg[k]=k==='start'?(t.value?mondayOf(t.value):newProg.start):t.value; newProg.arm=false; newProg.err=null; if(k==='mode') render(); return; }
   if(viewing&&(t.dataset.bind||t.dataset.pbind||t.dataset.cmax||t.dataset.accday)){ readOnly(); return; }
@@ -13940,6 +13994,8 @@ document.getElementById('main').addEventListener('click',e=>{
   if(a==='cpzwk'){cpz.wk=+b.dataset.v;render();return}
   if(a==='cpzans'){const i=+b.dataset.i;cpz.ans[i]=cpz.ans[i]===b.dataset.v?undefined:b.dataset.v;render();return}
   if(a==='cpzway'){cpz.way[b.dataset.id]=b.dataset.v;render();return}
+  if(a==='cpzwhen'){cpz.when=b.dataset.v;cpz.err='';render();return}
+  if(a==='cpzkeepq'){cpz.keepQ=b.dataset.v==='1';render();return}
   if(a==='cpzgoal'){const t=(document.getElementById('cpz-aim')||{}).value||'';if(!t.trim()){cpz.err='Say what you are training for first.';render();return}
     if(t.trim()!==cpz.aim){cpz.aim=t.trim();cpz.talk=[];cpz.draft=null;cpz.q=[]}cpzAsk();return}
   if(a==='cpzanswer'){const said=cpz.q.map((x,i)=>{const own=((document.getElementById('cpz-q'+i)||{}).value||'').trim();if(own)cpz.ans[i]=own;const v=own||cpz.ans[i];return v?x.q+' '+v:''}).filter(Boolean).join('\n');
