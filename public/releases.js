@@ -6,6 +6,13 @@
 // package.json's version has to match the top entry (a test enforces it, and the deploy
 // tag carries it), so the two move together.
 const RELEASES=[
+  {v:'3.112',date:'2026-12-07',title:"The coach builds your plan, and a word each day",items:[
+    "Choose has a new option beside the books' programs: Have the coach build my plan. Say what you're training for in your own words. The coach asks what it needs, reads Tactical Barbell, Westside and MTI, and drafts a plan day by day. You read it week by week, tell it what to change, and nothing is scheduled until you make it active.",
+    "A coach-built plan runs like any program: barbell lifts as a percentage of your max, with the weight, plates, set ticks and rest timer; the app's conditioning sessions with their timers; and anything else as an item you tick off. If a book program already fits, the coach says so instead of writing a copy of it.",
+    "A movement the app keeps no max for, like a power clean or a trap bar deadlift, is still a percentage: enter the max you know, or its first session is a test that finds it.",
+    "A message from your coach is at the top of Today each morning: a few lines on what today is for, something you've done lately, or how far off your goal is, sometimes with a quote from history to go with it. It doesn't count against your coach questions, and Setup can turn it off.",
+    "Fixed: turning off the weekly debrief in Setup no longer turns itself back on when a new program starts.",
+  ]},
   {v:'3.111',date:'2026-12-07',title:"The coach reads Westside",items:[
     "Louie Simmons's Westside Barbell Book of Methods is now in the coach's library, next to the four Tactical Barbell books. Ask it why a lift stalls, what a special exercise is for, or how box squats, speed work, bands and chains work, and it answers from the book with the page.",
     "Westside is a powerlifting system, so the coach uses it for ideas and explanations, not to rewrite your program. Where it and Tactical Barbell disagree about your training, it goes with Tactical Barbell and tells you Westside says otherwise.",

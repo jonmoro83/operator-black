@@ -1,0 +1,206 @@
+const { test } = require("node:test");
+const a = require("node:assert");
+const { loadApp } = require("./harness.js");
+
+/* Coach-built plans (04g-coach-plan.js). Asked 2026-12-07: "allow the coach to build a
+   custom plan for a user using all of the information available ... Keep all of the
+   existing predefined plans but just add this additional custom plan option." Jon chose
+   from previews: hybrid days (the app's lifts at a % of the max, the app's conditioning
+   sessions, movements with a max of their own, written items with a tick), started from
+   the Choose tab. Loads are percentages ("so we can be consistent across the app"), and a
+   movement with no max is entered or tested on its first session. */
+
+const maxes = { squat: 300, bench: 200, pull: 180, ohp: 135, dead: 400 };
+const day = (title, ...items) => ({ title, items });
+const lift = (k, s, r, p, extra) => Object.assign({ k: "lift", lift: k, s, r, p }, extra);
+function sample(n = 2) {
+  const wk = (i) => ({ phase: i === n ? "Deload" : "Build", days: [
+    day("Strength", lift("squat", 4, 5, 70 + i * 5), lift("bench", 4, 5, 70), { k: "txt", name: "Copenhagen plank", dose: "3 × 20 s" }),
+    day("Ruck intervals", { k: "cond", fmt: "liss", min: 45, note: "45 lb ruck" }),
+    day("Speed", lift("squat", 8, 2, 55, { vr: "box" }), { k: "mv", id: "pclean", s: 5, r: 3, p: 75 }),
+    null,
+    day("Pull", lift("dead", 3, 5, 75), { k: "cond", fmt: "map" }),
+    day("Long ruck", { k: "txt", name: "Long ruck, 45 lb", dose: "6 mi" }),
+    null,
+  ] });
+  return { v: 1, name: "Ruck Selection Prep", summary: "Hold strength, build the ruck.",
+    weeks: Array.from({ length: n }, (_, i) => wk(i + 1)), mv: { pclean: { name: "Power clean" } } };
+}
+function app(o) {
+  const x = loadApp(o);
+  Object.assign(x.plan.maxes, maxes);
+  x.plan.startMonday = "2026-10-05"; x.plan.bridge = false; x.plan.coachPlan = sample(); x.bump();
+  return x;
+}
+
+test("a coach-built plan is its own run of weeks, starting again when it ends", () => {
+  const x = app();
+  const ws = x.weeks().slice(0, 5);
+  a.deepEqual(ws.map((w) => [w.kind, w.w]), [["coach", 1], ["coach", 2], ["coach", 1], ["coach", 2], ["coach", 1]]);
+  a.equal(x.weekTitle(ws[1]).t, "Week 2 of 2");
+  a.equal(x.weekTitle(ws[1]).chip, "Deload");
+  a.equal(x.weekTitle(ws[1]).cls, "light", "a deload phase reads light");
+  // Without one, nothing changes: the book program's weeks are back.
+  x.plan.coachPlan = null; x.bump();
+  a.equal(x.weeks()[0].kind, "cycle");
+});
+
+test("its lifts are the app's lifts: weight from the max at the coach's percentage", () => {
+  const x = app();
+  const mon = "2026-10-05", dp = x.dayPlan(mon);
+  a.equal(dp.t, "lift"); a.deepEqual(dp.lifts, ["squat", "bench"]); a.equal(dp.short, "Strength");
+  const r = x.rx(x.weekOf(mon), "squat", mon);
+  a.equal(r.s, 4); a.equal(r.r, 5); a.equal(r.p, 75);
+  a.equal(r.w, x.loadFor("squat", 300, 75, mon), "75% of the squat max, rounded the app's way");
+  a.equal(x.rx(x.weekOf("2026-10-12"), "squat", "2026-10-12").p, 80, "week 2 has its own numbers");
+});
+
+test("a variant on a coach day is scaled off the main lift, as a one-day swap is", () => {
+  const x = app();
+  const wed = "2026-10-07";
+  a.equal(x.varOf("squat", wed), "box");
+  a.match(x.liftName("squat", wed), /Box squat/);
+  const r = x.rx(x.weekOf(wed), "squat", wed);
+  a.equal(r.p, 55);
+  a.ok(Math.abs(r.m.v - 300 * x.VARS.squat.box.r / x.VARS.squat.high.r) < 0.01, "the box squat max is the squat max scaled");
+});
+
+test("conditioning is the app's session, alone or after the lifting", () => {
+  const x = app();
+  const tue = x.dayPlan("2026-10-06");
+  a.equal(tue.t, "hic"); a.equal(tue.fmt, "liss"); a.match(tue.note, /45 min · 45 lb ruck/);
+  const fri = x.dayPlan("2026-10-09");
+  a.equal(fri.t, "lift"); a.deepEqual(fri.lifts, ["dead"]); a.equal(fri.cardio, true); a.equal(fri.fmt, "map");
+  a.equal(x.dayPlan("2026-10-08").t, "off", "an empty day is rest");
+  a.equal(x.dayPlan("2026-10-10").t, "cp", "a day of written items only");
+});
+
+test("written items and movements are drawn with a tick, in the accessories' place", () => {
+  const x = app(); x.setToday("2026-10-05");
+  const h = x.dayHtml(x.weekOf("2026-10-05"), "2026-10-05");
+  a.match(h, /Copenhagen plank/); a.match(h, /data-act="cptick" data-i="2"/);
+  a.doesNotMatch(h, /<h3>Accessories<\/h3>/, "the coach's day replaces the Setup accessories");
+});
+
+test("a movement with no max is tested on its first session, then loaded as a percentage", () => {
+  const x = app(); x.setToday("2026-10-07");
+  a.equal(x.cpTestDate("pclean"), "2026-10-07", "the first day it appears");
+  let h = x.cpCard(x.dayPlan("2026-10-07"));
+  a.match(h, /Test day for Power clean/);
+  x.setLog("2026-10-07", "cp.mv.pclean.w", 155); x.setLog("2026-10-07", "cp.mv.pclean.r", 5); x.bump();
+  h = x.cpCard(x.dayPlan("2026-10-07"));
+  a.match(h, /data-act="cpmaxset" data-id="pclean" data-v="175"/, "155 × 5 estimates 178, floored to 175");
+  x.cpSetMax("pclean", 175, "tested");
+  a.equal(x.cpTestDate("pclean"), null, "no test once there is a max");
+  a.equal(x.cpMvLoad({ id: "pclean", p: 75 }), 130, "75% of 175, to the nearest 5");
+  // Choosing to enter it instead means no test day, and the card asks for the number.
+  const y = app(); y.plan.cpMaxWay = { pclean: "enter" }; y.bump(); y.setToday("2026-10-07");
+  a.equal(y.cpTestDate("pclean"), null);
+  a.match(y.cpCard(y.dayPlan("2026-10-07")), /No max for this yet/);
+});
+
+test("the check refuses what the app cannot run", () => {
+  const x = app();
+  a.deepEqual(x.cpCheck(sample()), []);
+  const bad = sample();
+  bad.weeks[0].days[0].items.push(lift("snatch", 3, 3, 70));
+  bad.weeks[0].days[1].items[0].fmt = "zumba";
+  bad.weeks[0].days[2].items[0].vr = "hack";
+  bad.weeks[1].days.pop();
+  bad.weeks[0].days[4].items.push({ k: "mv", id: "swing", s: 3, r: 10, p: 60 });
+  const errs = x.cpCheck(bad).join("\n");
+  a.match(errs, /"snatch" is not one of the app's lifts/);
+  a.match(errs, /"zumba" is not one of the app's conditioning sessions/);
+  a.match(errs, /"hack" is not a squat variant/);
+  a.match(errs, /Week 2 needs seven days/);
+  a.match(errs, /movement "swing" is not in the plan's list/);
+  const pct = sample(); pct.weeks[0].days[0].items[0].p = 0;
+  a.match(x.cpCheck(pct).join(), /needs a percentage/, "loads are percentages, never blank");
+});
+
+test("a trained week keeps its days when the plan is revised later", () => {
+  const x = app(); x.setToday("2026-10-14");
+  x.freezePast();
+  a.ok(x.plan.frozen["2026-10-05"].cw, "the first week, done, keeps its own copy");
+  x.plan.coachPlan.weeks[0].days[0].items[0].p = 50; x.bump();
+  a.equal(x.rx(x.weekOf("2026-10-05"), "squat", "2026-10-05").p, 75, "what was trained stays");
+});
+
+/* The Choose tab's flow (21g-coach-plan-ui.js), as in the prototype: a card beside the
+   books' programs, the goal, the coach's questions, a draft to read and give feedback
+   on, then "Make it active", which lines it up like any pick. */
+function onChoose(x) { x.coach.configured = true; x.coach.used = 0; x.coach.cap = 300; x.coach.loaded = true; x.coachLoad = () => {} }
+const later = () => new Promise((r) => setTimeout(r, 0));
+
+test("Choose offers the coach-built plan beside the books' programs", () => {
+  const x = app(); x.plan.coachPlan = null; x.bump(); onChoose(x);
+  const h = x.vChoose();
+  a.match(h, /Have the coach build my plan/); a.match(h, /data-act="cpzopen"/);
+  a.match(h, /chz-tiles/, "the books' questions are still there");
+});
+
+test("the coach's questions, then a draft, are kept with the plan until it is made active", async () => {
+  const x = app(); x.plan.coachPlan = null; x.plan.coachDaily = false; x.bump(); onChoose(x);
+  const replies = [
+    { mode: "ask", message: "Two things first.", questions: [{ q: "Days a week?", options: ["3", "4", "5"] }], used: 1 },
+    { mode: "plan", message: "Here is the plan. What would you change?", plan: sample(3), cites: [{ doc: "mtip", ref: "Ruck Based Selection · Week 1" }], used: 2 },
+  ];
+  const sent = [];
+  const orig = globalThis.fetch;
+  globalThis.fetch = async (url, init) => { sent.push({ path: String(url).replace(/^\/api/, ""), body: JSON.parse(init.body) });
+    const r = replies[Math.min(sent.length - 1, replies.length - 1)]; return { ok: true, status: 200, type: "basic", json: async () => r } };
+  try {
+  x.cpzOpen(); x.cpz.aim = "Selection in March, ruck based.";
+  x.cpzAsk(); await later();
+  a.equal(sent[0].path, "/coach/plan");
+  a.ok(sent[0].body.lifts.find((l) => l.k === "squat").vars.some((v) => v.k === "box"), "the variants go with the lifts");
+  a.ok(sent[0].body.sessions.some((s) => s.k === "liss" && s.cat === "E"));
+  a.equal(x.cpz.step, "ask"); a.match(x.cpzView(), /Days a week\?/);
+  a.equal(x.plan.cpDraft.aim, "Selection in March, ruck based.", "kept, so closing the app loses nothing");
+  x.cpzAsk("Days a week? 4"); await later();
+  a.deepEqual(sent[1].body.talk.map((t) => t.who), ["coach", "coach", "you"]);
+  a.equal(x.cpz.step, "draft");
+  let h = x.cpzView();
+  a.match(h, /Week 1 of 3/); a.match(h, /Copenhagen plank/); a.match(h, /data-act="cpzfb"/);
+  a.match(h, /back squat<\/b><\/span><span class="mono small">4×5 @ 75% · 225 lb/, "75% of 300");
+  // Feedback sends the draft back to be revised.
+  x.cpzAsk("Less on Wednesday."); await later();
+  a.ok(sent[2].body.draft && sent[2].body.draft.weeks.length === 3);
+  } finally { globalThis.fetch = orig }
+});
+
+test("making it active asks how to get each missing max, then lines it up like any pick", () => {
+  const x = app(); x.plan.coachPlan = null; x.bump(); onChoose(x);
+  x.cpzOpen(); x.cpz.draft = sample(3); x.cpz.step = "active";
+  let h = x.cpzView();
+  a.match(h, /Maxes it needs/); a.match(h, /Power clean/); a.match(h, /Test it on the first session/);
+  x.chzOpen("next");
+  a.ok(x.cpzGo());
+  a.equal(x.cpz, null); a.equal(x.plan.cpDraft, undefined, "the draft is done with");
+  const q = x.plan.nextPrograms[0];
+  a.equal(q.coach.name, "Ruck Selection Prep"); a.deepEqual(q.cpMaxWay, {});
+  a.equal(x.itemWeeks(q), 3); a.equal(x.pickLine(q), "Ruck Selection Prep, 3 weeks, coach-built");
+  // When it starts, the program it becomes is the plan's weeks.
+  const next = x.planFor({ start: q.start, mode: "carry" }, x.pickPatch(q));
+  a.equal(next.coachPlan.weeks.length, 3); a.equal(next.bridge, false);
+  // And a book program after it carries none of it.
+  const book = x.planFor({ start: q.start, mode: "carry" }, x.pickPatch({ stempl: "operator", cproto: "tb2", why: [] }));
+  a.equal(book.coachPlan, undefined);
+});
+
+// The coach's message for the day, on Today (21c-coach.js; asked 2026-12-07).
+test("Today shows the coach's message for the day, and Got it puts it away until tomorrow", async () => {
+  const x = app(); onChoose(x); x.setToday("2026-10-07");
+  const sent = [], orig = globalThis.fetch;
+  globalThis.fetch = async (url, init) => { sent.push(String(url)); return { ok: true, status: 200, type: "basic", json: async () => ({ day: "2026-10-07", text: "Speed day: fast bar, not heavy." }) } };
+  try {
+    a.equal(x.dailyCard(), "", "nothing until it arrives");
+    await later();
+    a.deepEqual(sent, ["/api/coach/daily"]);
+    a.match(x.dailyCard(), /From your coach[\s\S]*Speed day: fast bar, not heavy\./);
+    x.dailyCard(); a.equal(sent.length, 1, "asked once a day");
+    x.dailyHide(); a.equal(x.dailyCard(), "");
+    x.plan.coachDaily = false; x.coach.dailyOff = null; x.bump();
+    a.equal(x.dailyCard(), "", "off in Setup");
+  } finally { globalThis.fetch = orig }
+});

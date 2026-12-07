@@ -34,6 +34,7 @@ function vChoose(){
   if(viewing) return `<div class="card"><p class="note" style="margin:0">Go back to your current program to choose what comes next.</p></div>`;
   if(chzDone&&!chz) return `<div class="card"><h2>Scheduled</h2><div class="small"><b>${esc(chzDone.line)}</b>, from ${esc(fmtD(chzDone.start,true))}. It is on the Plan and the calendar from that week, and starts by itself that Monday.</div>
     <div class="row"><button class="btn primary" data-act="chzsee">See it on the calendar</button><button class="btn ghost" data-act="chzdoneok">Choose again</button></div></div>`;
+  if(cpz) return cpzView();
   const c=chzTab();
   if(c.ctx==='warn'||c.ctx==='reason') return `<div class="card">${chooserFlow()}</div>`;
   const head=c.ctx==='now'?'Change program now':c.ctx==='add'?'Add to your year':`After ${esc(progName())}`;
@@ -47,6 +48,9 @@ function vChoose(){
     h+=`<h2 class="chz-q">What are you training for?</h2>${chzTagLine('goal')}
     <div class="chz-tiles">${CHZ_TILES.map(([k,l,s])=>`<button class="chz-tile${chzTile(c.a)===k?' on':''}" data-act="chzgoal" data-v="${k}" aria-pressed="${chzTile(c.a)===k}"><b>${esc(l)}</b><span>${esc(s)}</span></button>`).join('')}</div>`;
     if(chzCoachOn()) h+=c.say||c.fill?`<div class="card">${chzGoalBox()||'<p class="note" style="margin:0">Answering the questions yourself.</p>'}</div>`:`<div><button class="btn ghost" data-act="chzsay">Or describe it in your own words</button></div>`;
+    // The coach-built plan (2026-12-07): beside the books' programs, never instead of them.
+    if(chzCoachOn()&&c.ctx!=='add'){ const d=cpzSaved();
+      h+=`<div class="card"><div class="row between"><b>Have the coach build my plan</b><span class="chip blue">New</span></div><p class="small" style="margin:0">Tell it what you’re training for. It asks what it needs, drafts a plan from Tactical Barbell, MTI and Westside, and you change it until it’s right. Nothing is scheduled until you say so.</p><div><button class="btn" data-act="cpzopen">${d?'Back to your draft':'Build my plan'}</button></div></div>` }
     if(nx&&!nx.oms) h+=`<div class="banner info"><div class="small"><b>The books’ next step after ${esc(progName())}:</b> ${esc(pickLine(nx))}.${nx.why.map(([t,c])=>` ${esc(t)} <span class="mono muted">${esc(c==='ours'?'Ours.':c)}</span>`).join('')}</div><div><button class="btn sm" data-act="chzlinebook">Line it up</button></div></div>`;
     return h+bar(`<button class="btn primary" style="flex:1" data-act="chzstep" data-v="1">Next</button>`);
   }

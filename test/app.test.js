@@ -8698,7 +8698,8 @@ test("the Monday debrief waits on Today until it has been read, and stays in Coa
 
     a.equal(x.debriefSeen(), true);
     a.doesNotMatch(main(), /Coach's debrief/, "read, it leaves Today");
-    const post = seen.find((c) => c.method === "POST");
+    // Today also asks for the day's message (2026-12-07); this test is about the debrief.
+    const post = seen.find((c) => c.method === "POST" && c.url !== "/api/coach/daily");
     a.equal(post.url, "/api/coach/debrief/seen");
     a.deepEqual(post.body, { week: "2026-10-12" }, "the server is told which week");
     a.equal(x.debriefSeen(), false, "a second tap sends nothing");

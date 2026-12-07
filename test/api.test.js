@@ -396,7 +396,7 @@ statements src/api.js actually issues, over real rows. Narrow on purpose: it ans
 queries this code sends and throws on anything it does not recognise, so a new query
 cannot pass by being quietly ignored. */
 function fakeDB() {
-  const docs = [], feeds = [], adminLog = [], cat = [], libDoc = [], libChunk = [], coachRows = [], debriefs = [], fills = [];
+  const docs = [], feeds = [], adminLog = [], cat = [], libDoc = [], libChunk = [], coachRows = [], debriefs = [], fills = [], dailies = [];
   // A stand-in for FTS5 MATCH, honest about the only two shapes the code builds:
   // quoted terms joined by AND or by OR. Score is -(matches), so ordering ascending
   // puts the best first, which is the direction bm25() works in.
@@ -422,6 +422,16 @@ function fakeDB() {
     if (/^SELECT \(SELECT COUNT\(\*\) FROM coach_log WHERE user = \?1 AND asked_at >= \?2 AND ok = 0 AND tokens_in > 0\) \+ \(SELECT COUNT\(\*\) FROM coach_fill WHERE user = \?1 AND at >= \?2 AND ok = 0 AND tokens_in > 0\) AS n$/.test(q))
       return [{ n: coachRows.filter((r) => r.user === a[0] && r.asked_at >= a[1] && r.ok === 0 && r.tokens_in > 0).length
         + fills.filter((r) => r.user === a[0] && r.at >= a[1] && r.ok === 0 && r.tokens_in > 0).length }];
+    if (/^SELECT day, text FROM coach_daily WHERE user = \?1 AND day = \?2$/.test(q))
+      return dailies.filter((r) => r.user === a[0] && r.day === a[1]).map((r) => ({ day: r.day, text: r.text }));
+    if (/^SELECT text FROM coach_daily WHERE user = \?1 AND day = \?2$/.test(q))
+      return dailies.filter((r) => r.user === a[0] && r.day === a[1]).map((r) => ({ text: r.text }));
+    if (/^SELECT text FROM coach_daily WHERE user = \?1 AND day < \?2 ORDER BY day DESC LIMIT 1$/.test(q))
+      return dailies.filter((r) => r.user === a[0] && r.day < a[1]).sort((x, y) => (x.day < y.day ? 1 : -1)).slice(0, 1).map((r) => ({ text: r.text }));
+    if (/^INSERT OR IGNORE INTO coach_daily/.test(q)) {
+      if (!dailies.some((r) => r.user === a[0] && r.day === a[1])) dailies.push({ user: a[0], day: a[1], created_at: a[2], text: a[3], model: a[4], tokens_in: a[5], tokens_out: a[6] });
+      return [];
+    }
     if (/^INSERT INTO coach_fill/.test(q)) {
       fills.push({ id: a[0], user: a[1], at: a[2], aim: a[3], result: a[4], model: a[5], tokens_in: a[6], tokens_out: a[7], ok: a[8] });
       return [];
@@ -487,10 +497,10 @@ function fakeDB() {
         .map((r) => ({ id: r.id, asked_at: r.asked_at, question: r.question, answer: r.answer, cites: r.cites, thread: r.thread }));
     if (/^SELECT id, title, short, chunks, updated_at FROM lib_doc ORDER BY id$/.test(q))
       return libDoc.slice().sort((x, y) => (x.id < y.id ? -1 : 1));
-    // The articles are searched apart from the books: `doc = ?3` for them, `!=` for the rest.
-    if (/^SELECT doc, ref, body, bm25\(lib_chunk\) AS score FROM lib_chunk WHERE lib_chunk MATCH \?1 AND doc (=|!=) \?3 ORDER BY score LIMIT \?2$/.test(q)) {
-      const only = / AND doc = /.test(q);
-      return fts(a[0]).filter((h) => (h.doc === a[2]) === only).slice(0, a[1]);
+    // MTI (articles and plans) is searched apart from the books: `doc IN` for it, `NOT IN` for the rest.
+    if (/^SELECT doc, ref, body, bm25\(lib_chunk\) AS score FROM lib_chunk WHERE lib_chunk MATCH \?1 AND doc (IN|NOT IN) \(\?3, \?4\) ORDER BY score LIMIT \?2$/.test(q)) {
+      const only = / AND doc IN /.test(q);
+      return fts(a[0]).filter((h) => [a[2], a[3]].includes(h.doc) === only).slice(0, a[1]);
     }
     if (/^SELECT token, updated_at FROM cal_feeds WHERE user = \?1$/.test(q))
       return feeds.filter((f) => f.user === a[0]).map((f) => ({ token: f.token, updated_at: f.updated_at }));
@@ -548,7 +558,7 @@ function fakeDB() {
   const seedLib = (d, cs) => { libDoc.push({ ...d, chunks: cs.length });
     for (const c of cs) libChunk.push({ doc: d.id, ...c }) };
   return {
-    docs, feeds, adminLog, cat, batches, seedLib, coachRows, debriefs, fills,
+    docs, feeds, adminLog, cat, batches, seedLib, coachRows, debriefs, fills, dailies,
     prepare(sql) {
       // A statement can be run with or without parameters, like the real binding.
       const made = (args) => ({
@@ -1448,6 +1458,31 @@ test("the coach reads MTI's articles beside the books, never in their place", as
     a.equal(body.cites.filter((c) => c.ref === "Mini Study: Threshold Ruck Intervals (2017)").length, 1);
     a.ok(body.cites.some((c) => c.doc === "tb3" && c.ref === "p63"), "the book is cited as well");
     a.equal(body.searches, 1);
+  } finally { globalThis.fetch = orig }
+});
+
+// Asked 2026-12-07: "Remember to make all of these plans available to the coach." The member
+// plans are doc mtip, searched with the articles and kept out of the books' ranking.
+test("the coach reads MTI's member plans with the articles, never among the books", async () => {
+  const k = await setupKeys(); const env = await coachEnv();
+  env.DB.seedLib({ id: "mti", title: "Mountain Tactical Institute articles", short: "MTI", updated_at: 1 }, MTI);
+  env.DB.seedLib({ id: "mtip", title: "Mountain Tactical Institute training plans", short: "MTI plans", updated_at: 1 },
+    [{ ref: "Busy Operator II · Week 3", body: "Busy Operator II — WEEK 3\nSESSION 1 OBJ:Strength\nFobbit intervals with kettlebell swings, 6 rounds." }]);
+  const tok = await mint(k.a);
+  const orig = globalThis.fetch;
+  globalThis.fetch = fakeAnthropicSeq([coachReply("Busy Operator II.")]);
+  try {
+    const res = await call2(env, "coach", { method: "POST", body: JSON.stringify({ q: "fobbit intervals with kettlebell swings" }) }, tok);
+    a.equal(res.status, 200);
+    const first = globalThis.fetch.calls[0].body;
+    const prompt = first.messages[0].content;
+    const [, books] = prompt.match(/<library>([\s\S]*)<\/library>/);
+    const [, articles] = prompt.match(/<articles>([\s\S]*)<\/articles>/);
+    a.match(articles, /<p doc="mtip" ref="Busy Operator II · Week 3">/, "the plan, beside the articles");
+    a.ok(!/doc="mtip"/.test(books), "and not among the books");
+    a.match(sysText(first), /1c\. MTI'S TRAINING PLANS/);
+    a.match(sysText(first), /where a plan and a Tactical Barbell book disagree, follow the book/);
+    a.match(first.tools.find((t) => t.name === "search_articles").description, /member training plans/);
   } finally { globalThis.fetch = orig }
 });
 
@@ -2394,5 +2429,106 @@ test("swaps for a goal are checked: real sessions, same kind, the goal quoted, t
     a.equal(r2.status, 400);
     const r3 = await call2(env, "coach/sessions", { method: "POST", body: JSON.stringify({ aim: " ", cluster, candidates }) }, tok);
     a.equal(r3.status, 400);
+  } finally { globalThis.fetch = orig }
+});
+
+/* Coach-built plans (asked 2026-12-07): the coach asks what it needs, points at a book
+   program when one already fits, or writes a plan in the app's terms. Nothing is made
+   active here; the page shows the draft and takes feedback first. */
+const cpBody = (extra) => JSON.stringify(Object.assign({
+  aim: "Ranger school in April. Keep my squat, build rucking.",
+  lifts: [{ k: "squat", name: "Squat", max: 315, vars: [{ k: "high", name: "High bar" }, { k: "box", name: "Box squat" }] }, { k: "dead", name: "Deadlift", max: 405, vars: [] }],
+  sessions: [{ k: "liss", name: "LISS", cat: "E" }, { k: "map", name: "MAP", cat: "AA" }],
+  books: [{ k: "operator", name: "Operator", about: "TB1, 3 days" }],
+}, extra));
+const cpDay = (items) => ({ title: "Strength", note: "", src: "TB1 p40", items });
+const cpWeek = () => ({ phase: "Build", days: [cpDay([{ k: "lift", lift: "squat", vr: "", s: 5, r: 5, p: 75, note: "" }, { k: "mv", id: "tbdl", s: 3, r: 5, p: 70, note: "" }]), cpDay([{ k: "cond", fmt: "liss", min: 60, note: "45 lb ruck" }]), null, null, null, null, null] });
+const cpReply = (parsed) => ({ model: "claude-sonnet-5-5", stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify(parsed) }], usage: { input_tokens: 2000, output_tokens: 3000 } });
+const cpEmpty = { name: "", summary: "", weeks: [], movements: [] };
+
+test("the plan coach writes a plan in the app's terms, checked, and repairs it once", async () => {
+  const k = await setupKeys(); const env = await coachEnv();
+  const tok = await mint(k.a);
+  const bad = { mode: "plan", message: "Here it is.", questions: [], book: "", plan: { name: "Ranger prep", summary: "s", weeks: [{ phase: "Build", days: cpWeek().days.slice(0, 6) }], movements: [] } };
+  const good = { mode: "plan", message: "Strength holds while the ruck builds. What would you change?", questions: [], book: "",
+    plan: { name: "Ranger prep", summary: "Hold strength, build the ruck.", weeks: [cpWeek(), cpWeek()], movements: [{ id: "tbdl", name: "Trap bar deadlift" }] } };
+  const orig = globalThis.fetch;
+  globalThis.fetch = fakeAnthropicSeq([cpReply(bad), cpReply(good)]);
+  try {
+    const res = await call2(env, "coach/plan", { method: "POST", body: cpBody() }, tok);
+    a.equal(res.status, 200);
+    const body = JSON.parse((await res.text()).trim());
+    a.equal(body.mode, "plan");
+    a.equal(body.plan.weeks.length, 2); a.equal(body.plan.weeks[0].days.length, 7);
+    a.deepEqual(body.plan.weeks[0].days[0].items[0], { k: "lift", lift: "squat", s: 5, r: 5, p: 75 }, "an empty variant and note are dropped");
+    a.deepEqual(body.plan.mv, { tbdl: { name: "Trap bar deadlift" } });
+    const calls = globalThis.fetch.calls;
+    a.equal(calls.length, 2, "one repair round");
+    a.match(calls[1].body.messages.at(-1).content, /Week 1 has 6 days; it needs exactly 7/);
+    a.deepEqual(calls[0].body.output_config.format.schema.properties.book.enum, ["", "operator"]);
+    a.match(calls[0].body.messages[0].content, /squat \| Squat \| max 315 \| variants: high \(High bar\), box \(Box squat\)/);
+    a.match(calls[0].body.system, /Loads are always percentages of a max/);
+    a.equal(env.DB.fills.length, 1); a.equal(body.used, 1);
+  } finally { globalThis.fetch = orig }
+});
+
+test("the plan coach can ask first, or point at a book program that already fits", async () => {
+  const k = await setupKeys(); const env = await coachEnv();
+  const tok = await mint(k.a);
+  const orig = globalThis.fetch;
+  try {
+    globalThis.fetch = fakeAnthropic(cpReply({ mode: "ask", message: "A couple of things first.", book: "", plan: cpEmpty,
+      questions: [{ q: "How many days a week can you train?", options: ["3", "4", "5"] }] }));
+    let body = JSON.parse((await (await call2(env, "coach/plan", { method: "POST", body: cpBody() }, tok)).text()).trim());
+    a.equal(body.mode, "ask"); a.deepEqual(body.questions[0].options, ["3", "4", "5"]);
+    globalThis.fetch = fakeAnthropic(cpReply({ mode: "book", message: "Operator already does this.", book: "operator", questions: [], plan: cpEmpty }));
+    body = JSON.parse((await (await call2(env, "coach/plan", { method: "POST", body: cpBody({ talk: [{ who: "coach", text: "How many days?" }, { who: "you", text: "3" }] }) }, tok)).text()).trim());
+    a.equal(body.mode, "book"); a.equal(body.book, "operator");
+    a.match(globalThis.fetch.calls[0].body.messages[0].content, /Coach: How many days\?\nThem: 3/);
+    // Nothing the app can run, or no goal, is refused before the coach is asked.
+    a.equal((await call2(env, "coach/plan", { method: "POST", body: cpBody({ sessions: [] }) }, tok)).status, 400);
+    a.equal((await call2(env, "coach/plan", { method: "POST", body: cpBody({ aim: " " }) }, tok)).status, 400);
+  } finally { globalThis.fetch = orig }
+});
+
+/* The coach's message for the day (asked 2026-12-07): written the first time Today asks
+   on a date, from the log and the person's own day, then kept; not counted against the
+   month's cap; off when Setup says so. */
+test("the daily message is written once a day, remembers yesterday's, and does not count against the cap", async () => {
+  const k = await setupKeys(); const env = await coachEnv();
+  const tok = await mint(k.a);
+  const today = new Date().toISOString().slice(0, 10);
+  env.DB.dailies.push({ user: "lifter@example.com", day: "2026-01-01", created_at: 1, text: "Rest is training too.", model: "m", tokens_in: 0, tokens_out: 0 });
+  const orig = globalThis.fetch;
+  globalThis.fetch = fakeAnthropic({ model: "claude-sonnet-5-5", stop_reason: "end_turn",
+    content: [{ type: "text", text: "Squat day. Last week's 300 for a grinder was the hard part; today is 75% and clean reps." }], usage: { input_tokens: 800, output_tokens: 40 } });
+  try {
+    let body = await (await call2(env, "coach/daily", { method: "POST", body: JSON.stringify({ today }) }, tok)).json();
+    a.equal(body.day, today); a.match(body.text, /^Squat day/);
+    const sent = globalThis.fetch.calls[0].body;
+    a.match(sent.system, /No emoji, no hashtags, no exclamation marks/);
+    a.match(sent.system, /<state>/);
+    a.match(sent.messages[0].content, /<yesterday>Rest is training too\.<\/yesterday>/);
+    // Three quotes from history for the day, each with who said it; the coach may use one.
+    const qs = sent.messages[0].content.match(/<quotes>\n([\s\S]*?)\n<\/quotes>/)[1].split("\n");
+    a.equal(qs.length, 3); for (const q of qs) a.match(q, /^".+" \| .+/);
+    a.match(sent.system, /never quote anything that is not in <quotes>/);
+    body = await (await call2(env, "coach/daily", { method: "POST", body: JSON.stringify({ today }) }, tok)).json();
+    a.match(body.text, /^Squat day/); a.equal(globalThis.fetch.calls.length, 1, "the second open that day reads the kept one");
+    const st = await (await call2(env, "coach", {}, tok)).json();
+    a.equal(st.used, 0, "not one of the month's questions");
+    a.equal((await call2(env, "coach/daily", { method: "POST", body: JSON.stringify({ today: "2020-01-01" }) }, tok)).status, 400, "only the person's own today");
+  } finally { globalThis.fetch = orig }
+});
+
+test("the daily message is off when Setup turns it off", async () => {
+  const k = await setupKeys(); const env = await coachEnv();
+  const tok = await mint(k.a);
+  const p = env.DB.docs.find((d) => d.path === "plan/main"); p.data = JSON.stringify(Object.assign(JSON.parse(p.data), { coachDaily: false }));
+  const orig = globalThis.fetch;
+  globalThis.fetch = fakeAnthropic({ stop_reason: "end_turn", content: [{ type: "text", text: "x" }], usage: {} });
+  try {
+    const body = await (await call2(env, "coach/daily", { method: "POST", body: JSON.stringify({ today: new Date().toISOString().slice(0, 10) }) }, tok)).json();
+    a.equal(body.off, true); a.equal(globalThis.fetch.calls.length, 0);
   } finally { globalThis.fetch = orig }
 });

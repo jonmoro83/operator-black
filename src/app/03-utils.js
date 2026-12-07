@@ -42,7 +42,10 @@ function varOf(k,date){
   const d=datestr(date), wk=d?weekOf(d):null, bv=blockVar(k,d);
   if(wk&&(wk.kind==='test'||wk.kind==='bridge')) return bv;
   const o=((logs[d]||{}).var||{})[k];
-  return varsOf(k)[o]?o:bv;
+  if(varsOf(k)[o]) return o;
+  // A coach-built day can name the variant, as a one-day swap does.
+  const ci=wk&&wk.kind==='coach'?cpLiftItem(d,k):null;
+  return ci&&ci.vr&&varsOf(k)[ci.vr]?ci.vr:bv;
 }
 /* A date argument is optional everywhere it appears, so `fn(k)` and `arr.map(fn)` look
    alike and the second quietly passes 0, 1, 2 as the date. Anything that is not a date

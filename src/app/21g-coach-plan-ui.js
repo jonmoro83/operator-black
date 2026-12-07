@@ -1,0 +1,121 @@
+/* ---------- the coach builds a plan: the Choose tab's flow ----------
+Asked 2026-12-07 (see 04g-coach-plan.js), and laid out as in the prototype Jon approved:
+a card under the books' programs on Choose, then the goal in your words, the coach's
+questions, a draft you read week by week and give feedback on, and only then "Make it
+active", which lines it up or switches to it like any program you choose. The books'
+programs work as before; this sits beside them.
+
+The conversation is kept on the plan (plan.cpDraft) so a draft survives closing the app,
+and every reply comes from POST /api/coach/plan, which can take a few minutes for a
+long plan. */
+let cpz=null;
+function cpzSaved(){ const d=plan.cpDraft; return d&&typeof d==='object'&&d.aim?d:null }
+function cpzOpen(){
+  const d=cpzSaved();
+  cpz=d?{step:d.draft?'draft':d.q&&d.q.length?'ask':d.book?'book':'goal',aim:d.aim,talk:(d.talk||[]).slice(),q:d.q||[],draft:d.draft||null,book:d.book||'',msg:d.msg||'',cites:d.cites||[],ans:{},wk:1,way:{},when:'next'}
+       :{step:'goal',aim:String((plan.programGoals||{}).aim||''),talk:[],q:[],draft:null,book:'',msg:'',cites:[],ans:{},wk:1,way:{},when:'next'};
+  return true;
+}
+function cpzKeep(){ mutatePlan(p=>{ p.cpDraft={aim:cpz.aim,talk:cpz.talk.slice(-16),q:cpz.q,draft:cpz.draft,book:cpz.book,msg:cpz.msg,cites:cpz.cites,at:realToday()} }) }
+function cpzForget(){ cpz=null; mutatePlan(p=>{ delete p.cpDraft }); return true }
+
+// What the app can run, for the coach to write in: lifts with their variants and maxes,
+// the conditioning sessions, and the books' programs it might point at instead.
+function cpzBody(){
+  const nm={squat:'Squat',bench:'Bench press',pull:plan.lift3Name||pullDefName(),ohp:'Overhead press',wpu:'Weighted pull-up',dead:'Deadlift'};
+  const mx=carryMaxes();
+  return {aim:cpz.aim,today:realToday(),talk:cpz.talk,draft:cpz.draft||undefined,
+    lifts:LK.map(k=>({k,name:nm[k],max:+(mx[k]||plan.maxes[k])||null,vars:VARS[k]?Object.entries(varsOf(k)).map(([v,x])=>({k:v,name:x.name})):[]})),
+    sessions:Object.entries(HIC).map(([k,H])=>({k,name:H.name,cat:hicTbCat(k),about:H.sys||''})),
+    books:Object.entries(STEMPL).map(([k,T])=>({k,name:T.name,about:T.blurb||''}))};
+}
+function cpzAsk(said){
+  if(!cpz||cpz.busy) return false;
+  if(said) cpz.talk.push({who:'you',text:said});
+  cpz.busy=true; cpz.err=''; render();
+  api('POST','/coach/plan',cpzBody()).then(r=>{
+    if(!cpz) return;
+    cpz.busy=false;
+    if(!r||r.error){ cpz.err=(r&&r.error)||'The coach did not answer. Try again.'; render(); return }
+    if(r.used!=null) coach.used=r.used;
+    cpz.msg=r.message||''; cpz.cites=r.cites||[];
+    if(r.message) cpz.talk.push({who:'coach',text:r.message});
+    if(r.mode==='ask'){ cpz.q=r.questions||[]; cpz.ans={}; cpz.step='ask'; cpz.talk.push({who:'coach',text:cpz.q.map(x=>x.q).join(' ')}) }
+    else if(r.mode==='book'){ cpz.book=r.book; cpz.step='book' }
+    else if(r.mode==='plan'){
+      const errs=cpCheck(r.plan);
+      if(errs.length){ cpz.err='The coach wrote something the app cannot run: '+errs[0]+' Try again.'; render(); return }
+      cpz.draft=r.plan; cpz.q=[]; cpz.book=''; cpz.step='draft'; cpz.wk=1;
+    }
+    cpzKeep(); render(); window.scrollTo(0,0);
+  }).catch(e=>{ if(cpz){ cpz.busy=false; cpz.err=e&&e.status===429?'The coach has reached this month’s cap.':'That did not go through. Try again.' } render() });
+  return true;
+}
+
+function cpzView(){
+  const c=cpz, head=`<div class="row between" style="padding:0 2px"><h3>Coach-built plan</h3><button class="btn ghost sm" data-act="cpzclose">Close</button></div>`;
+  const busy=c.busy?`<div class="banner info"><div class="small"><b>The coach is working on it.</b> It reads the books and MTI's plans first, so a full plan can take a few minutes. You can leave this screen; it carries on.</div></div>`:'';
+  const err=c.err?`<div class="banner warn"><div class="small">${esc(c.err)}</div></div>`:'';
+  const said=c.msg?`<div class="card"><div class="small muted">Coach</div><p style="margin:0">${esc(c.msg)}</p></div>`:'';
+  if(c.step==='goal') return head+`<h2 class="chz-q">What are you training for?</h2>
+    <label class="f">In your own words<textarea id="cpz-aim" rows="6" placeholder="The event and its date, what it tests, the days and time you have, your equipment, anything that hurts.">${esc(c.aim)}</textarea></label>
+    <p class="note" style="margin:0">The coach has your maxes. Say what it can’t see. It asks if it needs more, and nothing is scheduled until you say so.</p>`
+    +err+busy+`<div class="chz-bar"><div class="row" style="flex-wrap:nowrap"><button class="btn primary" style="flex:1" data-act="cpzgoal"${c.busy?' disabled':''}>Next</button></div></div>`;
+  if(c.step==='ask') return head+`<h2 class="chz-q">A few questions</h2>`+said
+    +c.q.map((x,i)=>`<div class="card" style="gap:6px"><span class="small" style="font-weight:700">${esc(x.q)}</span>
+      ${x.options.length?`<div class="seg wide">${x.options.map(o=>`<button class="segb${c.ans[i]===o?' on':''}" data-act="cpzans" data-i="${i}" data-v="${esc(o)}" aria-pressed="${c.ans[i]===o}">${esc(o)}</button>`).join('')}</div>`:''}
+      <input type="text" id="cpz-q${i}" placeholder="${x.options.length?'Or in your words':'Your answer'}" value="${esc(c.ans[i]&&!x.options.includes(c.ans[i])?c.ans[i]:'')}"></div>`).join('')
+    +err+busy+`<div class="chz-bar"><div class="row" style="flex-wrap:nowrap"><button class="btn" data-act="cpzstep" data-v="goal">Back</button><button class="btn primary" style="flex:1" data-act="cpzanswer"${c.busy?' disabled':''}>Draft my plan</button></div></div>`;
+  if(c.step==='book'){ const T=STEMPL[c.book]||{};
+    return head+`<div class="card"><div class="row between"><span class="small muted">The coach says a book program already fits</span><span class="chip blue">Book</span></div><h2 class="chz-pick">${esc(T.name||c.book)}</h2><p style="margin:0">${esc(c.msg)}</p></div>`
+      +err+busy+`<div class="row"><button class="btn primary" data-act="cpzbook">Choose it with the questions</button><button class="btn" data-act="cpzanyway"${c.busy?' disabled':''}>Write me a plan anyway</button></div>`;
+  }
+  if(c.step==='active') return head+cpzActivate();
+  return head+cpzDraftView(said,err,busy);
+}
+function cpzItem(it){
+  if(it.k==='lift'){ const v=it.vr&&VARS[it.lift]?varsOf(it.lift)[it.vr]:null, mx=carryMaxes()[it.lift]||plan.maxes[it.lift], r=v?v.r/((varsOf(it.lift)[blockVar(it.lift,realToday())]||{r:1}).r):1, w=+mx?rnd(+mx*r*it.p/100,plan.round[it.lift]):null;
+    return `<div class="row between" style="flex-wrap:nowrap"><span>▲ <b>${esc(v?v.name:liftName(it.lift))}</b></span><span class="mono small">${it.s}×${it.r} @ ${it.p}%${w&&!isBW(it.lift)?' · '+n(w)+' '+u():''}</span></div>` }
+  if(it.k==='cond'){ const H=HIC[it.fmt]||{}; return `<div class="row between" style="flex-wrap:nowrap"><span>● <b>${esc(H.name||it.fmt)}</b>${it.note?` <span class="small muted">${esc(it.note)}</span>`:''}</span><span class="mono small">${it.min?it.min+' min':esc(H.sys||'')}</span></div>` }
+  if(it.k==='mv'){ const nm=((cpz.draft||{}).mv||{})[it.id]; return `<div class="row between" style="flex-wrap:nowrap"><span>▲ <b>${esc(nm?nm.name:it.id)}</b></span><span class="mono small">${it.s}×${it.r} @ ${it.p}%</span></div>` }
+  return `<div class="row between" style="flex-wrap:nowrap"><span>■ ${esc(it.name)}${it.note?` <span class="small muted">${esc(it.note)}</span>`:''}</span><span class="mono small">${esc(it.dose||'')}</span></div>`;
+}
+function cpzDraftView(said,err,busy){
+  const c=cpz, P=c.draft, N=P.weeks.length, w=Math.min(Math.max(1,c.wk),N), W=P.weeks[w-1];
+  let h=`<div class="card"><div class="row between"><span class="small muted">Draft</span><span class="chip blue">Coach</span></div><h2 class="chz-pick">${esc(P.name)}</h2><div class="small">${N} week${N===1?'':'s'}${P.summary?' · '+esc(P.summary):''}</div></div>`+said;
+  h+=`<div class="row between"><button class="btn sm" data-act="cpzwk" data-v="${w-1}"${w>1?'':' disabled'}>‹</button><b>Week ${w} of ${N}${W.phase?' · '+esc(W.phase):''}</b><button class="btn sm" data-act="cpzwk" data-v="${w+1}"${w<N?'':' disabled'}>›</button></div>`;
+  W.days.forEach((d,i)=>{
+    h+=d?`<div class="card" style="gap:6px"><div class="row between"><b>${DAYN[i]} · ${esc(d.title||'Session')}</b>${d.src?`<span class="mono small muted">${esc(d.src)}</span>`:''}</div>${d.note?`<div class="small muted">${esc(d.note)}</div>`:''}${d.items.map(cpzItem).join('')}</div>`
+      :`<div class="small muted" style="padding:0 4px">${DAYN[i]} · Off</div>`;
+  });
+  if(c.cites&&c.cites.length) h+=`<details class="plain card"><summary class="small"><b>What the coach read</b> <span class="muted">${c.cites.length}</span></summary><ul class="small mono" style="margin:6px 0 0;padding-left:18px">${c.cites.map(x=>`<li>${esc(x.doc)} ${esc(x.ref)}</li>`).join('')}</ul></details>`;
+  h+=`<p class="note" style="margin:0">▲ weight from your max · ● the app’s session, with its timer · ■ a written item you tick off</p>`;
+  h+=`<label class="f">What would you change?<textarea id="cpz-fb" rows="3" placeholder="e.g. Wednesday is too much the day before a long ruck. Fewer deadlift sets."></textarea></label>`;
+  return h+err+busy+`<div class="chz-bar"><div class="row" style="flex-wrap:nowrap"><button class="btn" data-act="cpzfb"${c.busy?' disabled':''}>Send feedback</button><button class="btn primary" style="flex:1" data-act="cpzstep" data-v="active"${c.busy?' disabled':''}>Make it active…</button></div></div>`
+    +`<div class="row"><button class="btn ghost sm" data-act="cpzforget">Discard this draft</button></div>`;
+}
+// Movements with no max: enter one, or test it on the first session that has it.
+function cpzActivate(){
+  const c=cpz, P=c.draft, ids=Object.keys(P.mv||{}).filter(id=>!cpMaxOf(id));
+  const ctx=chz&&chz.ctx==='now'?'now':'next', st=ctx==='now'?addDays(mondayOf(realToday()),7):chzStart();
+  let h=`<div class="card"><div class="row between"><span class="small muted">Your coach-built plan</span><span class="chip blue">Coach</span></div><h2 class="chz-pick">${esc(P.name)} · ${P.weeks.length} weeks</h2>${P.summary?`<div class="small">${esc(P.summary)}</div>`:''}</div>`;
+  if(ids.length) h+=`<div class="card" style="gap:8px"><h3>Maxes it needs</h3><p class="note" style="margin:0">These movements are loaded as a percentage of a max the app doesn’t have yet.</p>`
+    +ids.map(id=>{ const way=c.way[id]||'test'; return `<div class="stack" style="gap:6px"><b>${esc(P.mv[id].name)}</b><div class="seg wide"><button class="segb${way==='test'?' on':''}" data-act="cpzway" data-id="${esc(id)}" data-v="test" aria-pressed="${way==='test'}">Test it on the first session</button><button class="segb${way==='enter'?' on':''}" data-act="cpzway" data-id="${esc(id)}" data-v="enter" aria-pressed="${way==='enter'}">I know my max</button></div>${way==='enter'?`<input type="number" inputmode="decimal" step="any" id="cpz-mx-${esc(id)}" placeholder="max, ${u()}" aria-label="${esc(P.mv[id].name)} max">`:''}</div>` }).join('')+`</div>`;
+  h+=`<div class="card"><h3>When it starts</h3><div class="small"><b>${esc(fmtD(st,true))}</b>${ctx==='now'?', next week. Your maxes carry over.':`, when ${esc(progName())} ends. It starts by itself that Monday, like any program you choose.`}</div></div>`;
+  return h+`<div class="chz-bar"><div class="row" style="flex-wrap:nowrap"><button class="btn" data-act="cpzstep" data-v="draft">Back to the draft</button><button class="btn primary" style="flex:1" data-act="cpzgo">Make it active</button></div></div>`;
+}
+// The plan as a pick, so it is lined up or switched to by the same code as a book's.
+function cpzPick(){ return {coach:clone(cpz.draft),cpMaxWay:Object.assign({},cpz.way),why:[]} }
+function cpzGo(){
+  const c=cpz; if(!c||!c.draft||cpCheck(c.draft).length) return false;
+  for(const id of Object.keys(c.draft.mv||{})) if((c.way[id]||'test')==='enter'){
+    const el=document.getElementById('cpz-mx-'+id), v=el?+el.value:0;
+    if(!(v>0)){ c.err=`Enter your ${c.draft.mv[id].name} max, or choose to test it.`; render(); return false }
+    cpSetMax(id,v,'entered');
+  }
+  if(!chz) chzOpen('next');
+  const pk=cpzPick();
+  const ok=chz.ctx==='now'?chzSwitch(pk):chzLineUp(pk);
+  if(ok){ cpz=null; mutatePlan(p=>{ delete p.cpDraft }) }
+  return ok;
+}

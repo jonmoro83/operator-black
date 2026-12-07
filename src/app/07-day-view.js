@@ -57,6 +57,7 @@ function vTodayOf(){
   if(previewing) h+=`<div class="banner info"><div class="small"><b>Lined up: ${esc(fpC.line)}.</b> It starts by itself ${fmtD(previewing.startMonday,true)}, and this is the day as it will be. Change it in Setup, under Programs.</div></div>`;
   h+=noteCard(sel);
   h+=aimsCard(sel);
+  h+=dailyCard();
   h+=debriefCard();
   h+=omsCard();
   h+=nextCard();
@@ -335,7 +336,8 @@ function sessionHtml(wk,dp){
     h+=liftSwitch(wk,dp,focus);
     for(const k of dp.lifts) h+=`<div class="lift-pane"${k===focus?'':' hidden'}>${liftCard(wk,k,dp)}</div>`;
     h+=warmupCard(sel);
-    h+=accCard(wk,dp);
+    // A coach-built day's movements and written items take the accessories' place.
+    h+=dp.coach?cpCard(dp):accCard(wk,dp);
     if(dp.ride||dp.cardio){
       const note=dp.condNote?`<p class="muted small" style="margin:0">${esc(dp.condNote)}</p>`:'';
       h+=`<div class="divider">Then, conditioning</div>`+(dp.ride==='se'?seCard(dp):hicCard(dp,note));
@@ -343,7 +345,8 @@ function sessionHtml(wk,dp){
     return h+sessTail(dp,true);
   }
   if(dp.t==='travel') return h+warmupCard(sel)+travelCard(dp)+sessTail(dp,true);
-  if(dp.t==='hic') return h+hicCard(dp,note)+sessTail(dp,true);
+  if(dp.t==='hic') return h+hicCard(dp,note)+(dp.coach?cpCard(dp):'')+sessTail(dp,true);
+  if(dp.t==='cp') return h+warmupCard(sel)+cpCard(dp)+sessTail(dp,true);
   if(dp.t==='rm5'||dp.t==='test'){
     if(sel===todayStr()&&!viewing) h+=`<button class="btn primary" style="width:100%;padding:14px" data-act="lsstart">${lg(sel).done?'Reopen session mode':'Start session mode'}</button>`;
     if(dp.note) h+=`<div class="banner info"><div>${esc(dp.note)}</div></div>`;

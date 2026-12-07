@@ -2,7 +2,7 @@
 // Logs are stored by date and programs never overlap, so a program is just a start
 // date plus its plan. Archiving copies the current plan (frozen weeks, maxes, reviews
 // included) into programs/<id> with an end date; nothing about the logs changes.
-const PREF_KEYS=['unit','bar','bodyweight','lift3Name','machineNote','l3','acc','basis','tmPct','round','waves','inc','deloadEvery','testEvery','deload','goal','sleepTarget','proteinPerLb','rest','cardio','ivRounds','ivFree','cal','accSlots','accPick','accCustom','accRest','accRestBy','accSwitch','accSwitchBy','supps','suppCustom','warmRoutine','warmCustom','progPath','stempl','cproto','oms','programGoals','hicCluster','hicE','kit'];
+const PREF_KEYS=['cpMax','coachDaily','coachDebrief','unit','bar','bodyweight','lift3Name','machineNote','l3','acc','basis','tmPct','round','waves','inc','deloadEvery','testEvery','deload','goal','sleepTarget','proteinPerLb','rest','cardio','ivRounds','ivFree','cal','accSlots','accPick','accCustom','accRest','accRestBy','accSwitch','accSwitchBy','supps','suppCustom','warmRoutine','warmCustom','progPath','stempl','cproto','oms','programGoals','hicCluster','hicE','kit'];
 let newProg=null;
 // "Next deload: Mon 12/28 (after Cycle 2)" from the live calendar
 function nextScheduled(kind){
@@ -167,7 +167,7 @@ function programsCard(){
 }
 /* The chooser (04d-prog-rec.js), drawn. One sheet of questions with the pick below it;
    `btn` says what taking a pick does where it was opened. */
-function pickSrc(pk){ const b=pk.stempl?STEMPL[pk.stempl].book:CPROTO[pk.cproto].book; return b==='ours'?'Ours':b.replace(/^TB(\d)$/,(m,n)=>'TB '+['','I','II','III'][n]) }
+function pickSrc(pk){ if(pk.coach) return 'Coach'; const b=pk.stempl?STEMPL[pk.stempl].book:CPROTO[pk.cproto].book; return b==='ours'?'Ours':b.replace(/^TB(\d)$/,(m,n)=>'TB '+['','I','II','III'][n]) }
 function whyList(why){ return `<ul class="small" style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px">${why.map(([t,c])=>`<li>${esc(t)} <span class="mono muted">${esc(c==='ours'?'Ours.':c)}</span></li>`).join('')}</ul>` }
 function pickCard(pk,btn,extra){
   const T=pk.stempl&&STEMPL[pk.stempl], src=pickSrc(pk);
@@ -886,6 +886,8 @@ function vSetup(){
     <div class="grid2">${activeLifts().map(k=>`<label class="f">${esc(liftName(k))}<input type="text" id="p-stick-${esc(k)}" data-pbind="programGoals.sticking.${esc(k)}" value="${esc(st[k]||'')}" placeholder="e.g. stalls just off the chest"></label>`).join('')}</div>
     <label class="f">Anything else worth knowing<textarea id="p-goal-notes" data-pbind="programGoals.notes" rows="3" placeholder="Injuries, kit you do not have, days you can never train, a sport you play.">${esc(g.notes||'')}</textarea></label>
  
+    <label class="check"><input type="checkbox" id="p-daily" data-pbind="coachDaily" ${plan.coachDaily!==false?'checked':''}> A message from the coach each day</label>
+    <p class="note" style="margin:0">A few lines on Today about what today is for, from your log and your goal. It does not count against the month’s coach questions.</p>
     <label class="check"><input type="checkbox" id="p-debrief" data-pbind="coachDebrief" ${plan.coachDebrief!==false?'checked':''}> A weekly debrief from the coach on Monday mornings</label>
     <p class="note" style="margin:0">A short review of the week just finished, from your log and the books. It counts as one of the month's coach questions, and is skipped in a week with nothing logged.</p>
     </div>`;
@@ -1231,6 +1233,7 @@ function vGuideHtml(){
   <p class="note">The other half of this is asked before you start rather than after \u2014 see <i>What matters today</i>, above.</p></div>
   <div class="card guide"><h3>What the app works out for you</h3>
   <p><b>The end-of-cycle review.</b> At the end of every block each lift gets a suggested next max \u2014 lower 5%, hold, the standard increase, or a bigger jump \u2014 from your grinders, missed sets, per-set effort on the heavy weeks, average readiness and any pain logged. It shows the arithmetic it used, and nothing is applied until you approve it, lift by lift.</p>
+  <p><b>The coach’s message for the day</b> sits at the top of Today: a few lines about what today’s session is for, something you did recently, or how far off your goal is. It is written once a day from your log, and can be turned off in Setup.</p>
   <p><b>The weekly debrief</b> arrives on a Monday and reads the week you have just finished: what you did, what you missed, and what is worth noticing before you repeat it. <b>The end-of-cycle report</b> takes the whole block, and the <b>six-month report</b> puts where you are now against where you were half a year ago.</p>
   <p><b>The coach</b> answers questions about your own log and can quote the books at you. It only ever suggests. A few suggestions come with an <b>Apply</b> button: a deload or retest week from next Monday, next cycle\u2019s max for a lift held or lowered 5%, an accessory job added to a training day, or your next conditioning session\u2019s format. The button says exactly what it will change, nothing happens until you tap it, and Undo follows. It never raises a max. <b>Earlier conversations</b>, at the bottom of Coach, is everything it has told you, by date.</p>
   <p><b>Status</b> is the same thing without the words \u2014 position in the cycle, adherence, strength and conditioning trends, bodyweight and the burn estimate, personal records, the climbing total, your pull-up rung and your benchmark.</p></div>

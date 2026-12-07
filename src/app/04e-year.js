@@ -16,12 +16,13 @@ function yrItems(){ const q=plan.nextPrograms; return Array.isArray(q)?q.filter(
 // Cycles before the retest: the item's own, or the beginner path's one 9-week block, or
 // the book's two (TB I p33).
 function itemCycles(it){ return it.cycles||(it.path==='tb1beg'?1:DEF.testEvery) }
-function itemFixed(it){ const T=it.stempl&&STEMPL[it.stempl]; return !!(it.weeks||!T||T.lp||it.cproto==='mtirun') }
+function itemFixed(it){ if(it.coach) return true; const T=it.stempl&&STEMPL[it.stempl]; return !!(it.weeks||!T||T.lp||it.cproto==='mtirun') }
 // How long a block runs: Base Building, its cycles, then the retest. A block with a
 // length of its own keeps it: TB II p200's Black, nine weeks, and anything with no
 // wave to count (Progressive SE, nine weeks at most, TB II p73; a linear progression).
 function itemWeeks(it){
   if(it.off) return 1;
+  if(it.coach) return (it.coach.weeks||[]).length||1;
   const bb=it.bb?bbLen(it.bb):0, T=it.stempl&&STEMPL[it.stempl];
   if(it.weeks) return bb+it.weeks;
   if(it.cproto==='mtirun') return bb+16-(it.runFrom||1);

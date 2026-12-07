@@ -46,6 +46,29 @@ check of 2026-10-02, the plyo PDF, interval alert lateness, and alerts with the 
 
 ## Next up
 
+- **Coach-built plans and a daily message (asked 2026-12-07).** Shipped in 3.112.
+  Plans: "allow the coach to build a custom plan for a user using all of the information
+  available ... Keep all of the existing predefined plans". Jon chose, from previews, a
+  hybrid day-by-day plan started from Choose, loads as % of a max, variants scaled off
+  the main lift, and enter-or-test for movements with no max. Engine in
+  `04g-coach-plan.js`: `plan.coachPlan` makes weeks of kind `coach` (`ruleSeq`), repeating
+  from week 1 if nothing follows; `cpSlot` turns a day into the existing lift/hic shapes
+  plus `cp` items; `cpRx` gives sets x reps @ %; a coach day's `vr` is the variant
+  (`varOf`); `freezePast` keeps a trained week's copy (`cw`); `cpCheck` refuses anything
+  the app can't run; no-max movements keep `plan.cpMax` (carried) and test as a 5RM on
+  their first session. Flow in `21g-coach-plan-ui.js`, draft kept in `plan.cpDraft`, made
+  active through the queue as a pick (`pickOf`/`pickPatch` with `coach`). Server
+  `POST /api/coach/plan`: searches the books and MTI (tool loop), answers ask / book / plan
+  against a JSON schema, one repair round, whitespace heartbeats while it writes;
+  logged in `coach_fill` and counted against the cap. Daily message: `POST
+  /api/coach/daily`, written once per person per day (`coach_daily`, migration 0014),
+  short brief plus the state block, not counted against the cap, off with
+  `plan.coachDaily === false`; offered three quotes a day from `src/quotes.js` (78, with
+  sources; `att` marks traditionally credited lines). Also carries `coachDebrief` and
+  `coachDaily` across programs (the debrief switch used to reset). **Owed:** a real plan
+  and a real daily message on the live app; tests use stand-in replies. The MTI
+  member-plan wiring (`mtip` in the articles search) ships here too; the data loads with
+  the next release.
 - **Westside in the coach's library (asked 2026-12-07: "Please ingest this book and make the
   information available to the coach").** Shipped in 3.111. Louie Simmons, *The Westside
   Barbell Book of Methods*, doc `wsbb`, short "Westside": `tools/pdftext_cmap.py` reads it

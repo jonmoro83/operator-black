@@ -4,6 +4,10 @@
 // cycle c just finished and its deload/retest check comes next; phase 'recovery' means
 // week w of cycle c is done and the 3-1-3-1 recovery week it earns comes next.
 function* ruleSeq(p,from){
+  /* A coach-built plan is its own run of weeks (04g-coach-plan.js): no bridge, no wave,
+     no rule deload or retest unless the coach wrote one in. It starts again from its
+     first week if it ends with nothing lined up after it. */
+  if(coachPlanOn(p)){ const n=cpLen(p.coachPlan); for(let w=from&&from.cw?from.cw:1;;w++) yield {kind:'coach',w:((w-1)%n)+1}; }
   /* A linear-progression program is a single open-ended run. There is no cycle to
      bridge into and no wave to recover from, and cycleWeeks() is Infinity, so the
      loop below never reaches a deload, a retest or a second cycle. */
@@ -51,7 +55,7 @@ function weeks(minIdx){
     if(!g&&fz[m]){
       wk=Object.assign({},fz[m],{locked:true});
       if(wk.kind==='bb'&&wk.w<bbLen(wk.ver)){bbVer=wk.ver||'standard';bbLeft=bbLen(bbVer)-wk.w}
-      if(!wk.inserted) resume=wk.kind==='bridge'?{c:1,w:1}
+      if(!wk.inserted) resume=wk.kind==='coach'?{cw:(+wk.w||0)+1}:wk.kind==='bridge'?{c:1,w:1}
         :wk.kind==='cycle'?(r313&&wk.w%3===0?{c:wk.cycle,w:wk.w,phase:'recovery'}:afterCycleWeek(wk.cycle,wk.w))
         :wk.kind==='recovery'?(resume&&resume.phase==='recovery'?afterCycleWeek(resume.c,resume.w):resume)
         :wk.after?{c:wk.after+1,w:1}:resume;
@@ -112,6 +116,9 @@ function freezePast(){
     else if(wk.kind==='cycle'||wk.kind==='deload'||(wk.kind==='bb'&&wk.rx)){f.rx=clone(wkRx(wk));f.tpl=stemplKey();f.cpr=cprotoKey();f.l3={};for(const sl of [0,2]) f.l3[sl]=l3Auto(addDays(wk.monday,sl))
       // What Black recommended, kept: a past week must not follow today's cluster.
       if(hicRecOn(wk)) f.recs=recWeek(wk.monday).slots.map(x=>x.f)}
+    // A coach-built week keeps the days it was trained as, so a later revision of the plan
+    // does not rewrite them.
+    else if(wk.kind==='coach'&&cpWeek(wk)) f.cw=clone(cpWeek(wk));
     fz[wk.monday]=f; changed=true; planV++;
   }
   const curMon=list[cur]&&list[cur].monday;
@@ -160,6 +167,7 @@ function maxFor(c){
    (`wk.tpl`), and a template's own table is a pure function of the week number, so
    history stays reproducible without storing a prescription per day. */
 function dayRx(wk,k,date){
+  if(wk.kind==='coach') return cpRx(wk,k,date);
   const T=STEMPL[wk.tpl]||stemplOf();
   // `day` is set only by composeSlot, so only a composed week can reach the table. A
   // deload, a retest or a Base Building week writes its own layout and keeps its own
@@ -195,7 +203,7 @@ function rx(wk,k,date){
   const m=lp?null:(VARS[k]?varMax(k,c,d):maxFor(c)[k]);
   // No percentage at all on an LP day, and the tier is said outright rather than
   // inferred from one: every session is the same weight class as the last.
-  return {s,sMax:sx,r,p:lp?null:p,c,m,w:lp?lpWeight(k,d):(m?loadFor(k,m.v,p,d):null),t:lp?'mid':(wk.kind==='cycle'?tier(p):'light'),vr:VARS[k]?varOf(k,d):null,
+  return {s,sMax:sx,r,p:lp?null:p,c,m,w:lp?lpWeight(k,d):(m?loadFor(k,m.v,p,d):null),t:lp?'mid':(wk.kind==='cycle'||wk.kind==='coach'?tier(p):'light'),vr:VARS[k]?varOf(k,d):null,
     lp,amrap:!!v.amrap,note:v.note||null,
     // Back "Break" works up to a best set for the day rather than off a percentage,
     // and its down sets are a percentage of that set, not of a 1RM.
@@ -517,6 +525,7 @@ function dayPlanSlot(date,d){
   const wk=weekOf(date); if(!wk) return {t:'pre'};
   const SBP=['squat','bench',l3For(date)], SBD=['squat','bench','dead'];
   if(wk.kind==='cycle') return composeSlot(date,wk,d);
+  if(wk.kind==='coach') return cpSlot(date,wk,d);
   // No conditioning: the conditioning days of the weeks that hardcode their own become
   // rest days. The bridge week's spin after a test day is dropped where it is written.
   const noCond=(CPROTO[wk.cpr]||cprotoOf()).none;
@@ -646,6 +655,8 @@ function weekTitle(wk){
   // week is week N of one long run, and the weight is on the lift card.
   if(wk.kind==='cycle'&&lpOn()){const v=wkRx(wk);return {t:'Week '+wk.w,chip:v.s+'×'+v.r,cls:'mid'}}
   if(wk.kind==='cycle'){const v=wkRx(wk);return {t:'Cycle '+wk.cycle+' · Week '+wk.w,chip:v.s+'×'+v.r+' @ '+v.p+'%',cls:tier(+v.p)}}
+  if(wk.kind==='coach'){const W=cpWeek(wk)||{}, ph=String(W.phase||'').trim(), n=cpLen();
+    return {t:'Week '+wk.w+(n?' of '+n:''),chip:ph||'Coach-built',cls:/deload|taper|recover|easy/i.test(ph)?'light':/peak|test|max/i.test(ph)?'heavy':'mid'}}
   if(wk.kind==='deload'){const v=wkRx(wk);return {t:'Deload week',chip:v.s+'×'+v.r+' @ '+v.p+'%',cls:'light'}}
   if(wk.kind==='test') return {t:'Retest week',chip:'Heavy singles',cls:'heavy'};
   if(wk.kind==='bb'){

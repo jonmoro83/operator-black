@@ -67,6 +67,22 @@ function debriefHtml(d,today){
   ${citeLine(d.cites)}
   ${today?`<div class="row" style="gap:10px;align-items:center;margin-top:8px"><button class="btn sm" data-act="debriefseen">Got it</button><button class="btn sm ghost" data-act="view" data-view="coach">Talk it over</button></div>`:''}</div>`;
 }
+/* The coach's message for the day (asked 2026-12-07): fetched the first time Today is
+   opened on a date, kept by the server so it reads the same all day, and put away with
+   "Got it" until tomorrow. Off in Setup. */
+function dailyHid(d){ try{ return localStorage.getItem('ob-daily-hid')===d }catch{ return false } }
+function dailyHide(){ const d=todayStr(); try{ localStorage.setItem('ob-daily-hid',d) }catch{} coach.dailyOff=d; render(); return true }
+function dailyCard(){
+  if(viewing||sel!==todayStr()||plan.coachDaily===false) return '';
+  coachLoad();
+  const t=todayStr(), D=coach.daily;
+  if(coach.configured&&(!D||D.day!==t)&&coach.dailyAsk!==t){
+    coach.dailyAsk=t;
+    api('POST','/coach/daily',{today:t,ahead:coachAhead()}).then(r=>{ if(r&&r.text){ coach.daily={day:r.day,text:r.text}; render() } }).catch(()=>{});
+  }
+  if(!D||D.day!==t||coach.dailyOff===t||dailyHid(t)) return '';
+  return `<div class="card coach-t"><div class="lift-h"><h3>From your coach</h3></div><p style="margin:0">${esc(D.text)}</p><div class="row" style="gap:10px;align-items:center"><button class="btn sm" data-act="dailyhide">Got it</button><button class="btn sm ghost" data-act="view" data-view="coach">Talk to the coach</button></div></div>`;
+}
 function debriefCard(){
   if(viewing||sel!==todayStr()) return '';
   coachLoad();
@@ -87,7 +103,7 @@ function vCoach(){
   coachLoad();
   const turns=coach.turns;
   let h=`<div class="card"><div class="lift-h"><h2>Coach</h2>${coach.cap?`<span class="small muted">${coach.used||0} of ${coach.cap} this month</span>`:''}</div>
-  <p class="note" style="margin:0">It can read your plan, your last four weeks, this app\u2019s Guide, your copies of the four Tactical Barbell books and Louie Simmons\u2019s <i>Westside Barbell Book of Methods</i>, Mountain Tactical Institute\u2019s article archive, which it searches itself, and will search the web when they do not cover something. It cannot change anything by itself. A few of its suggestions come with an Apply button, which says exactly what it will change and can be undone; the rest you act on yourself.</p>`;
+  <p class="note" style="margin:0">It can read your plan, your last four weeks, this app\u2019s Guide, your copies of the four Tactical Barbell books and Louie Simmons\u2019s <i>Westside Barbell Book of Methods</i>, Mountain Tactical Institute\u2019s article archive and member training plans, which it searches itself, and will search the web when they do not cover something. It cannot change anything by itself. A few of its suggestions come with an Apply button, which says exactly what it will change and can be undone; the rest you act on yourself.</p>`;
   if(coach.configured===false) h+=`<div class="banner warn"><div class="small">No API key set on the server, so the coach cannot answer yet.</div></div>`;
   h+=`</div>`;
 

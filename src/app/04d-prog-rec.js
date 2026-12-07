@@ -324,8 +324,9 @@ function chzClusterFor(pk,a){
   if(!pk||!CL_PROTOS.includes(pk.cproto)) return null; a=a||{};
   return recommendCluster({kit:kitHave(),goal:a.goal==='endurance'?'endurance':a.other==='yes'?'combat':''});
 }
-function pickName(pk){ return pk.stempl?STEMPL[pk.stempl].name:CPROTO[pk.cproto].name }
+function pickName(pk){ if(pk.coach) return pk.coach.name||'Coach-built plan'; return pk.stempl?STEMPL[pk.stempl].name:CPROTO[pk.cproto].name }
 function pickLine(pk){
+  if(pk.coach){ const n=(pk.coach.weeks||[]).length; return `${pickName(pk)}, ${n} week${n===1?'':'s'}, coach-built` }
   const P=CPROTO[pk.cproto], cond=pk.cproto==='none'?'lifting only':pk.stempl?'with '+P.name:'';
   return [pickName(pk),cond].filter(Boolean).join(' ')+(pk.cproto==='mtirun'?' from week '+(pk.runFrom||1):'')+(pk.bb?', '+(pk.bb==='mass'?'Mass Base Building':'Base Building')+' first ('+bbLen(pk.bb)+' weeks)':'');
 }
@@ -370,6 +371,11 @@ function progWeeksLeft(){ return Math.round((D(progSwitchMonday())-D(mondayOf(re
 // its start, after the bridge week when there is one.
 function pickPatch(pk,rest){
   return next=>{
+    // A coach-built plan (04g-coach-plan.js) is its own run of weeks; the template and
+    // protocol stay as they were, unused while it runs.
+    if(pk.coach){ next.coachPlan=clone(pk.coach); next.cpMaxWay=Object.assign({},pk.cpMaxWay); next.bridge=false; next.progPath='coach';
+      if(rest){ next.nextPrograms=rest.map(x=>Object.assign({},x)); if(rest[0]&&!rest[0].start) next.nextPrograms[0].start=addDays(next.startMonday,itemWeeks(pk)*7) }
+      return }
     if(pk.stempl) next.stempl=pk.stempl;
     next.cproto=pk.cproto; next.progPath=pk.path||'';
     if(pk.cproto==='mtirun') next.runFrom=pk.runFrom||1;
@@ -391,7 +397,7 @@ function pickPatch(pk,rest){
     omsRebase(next);
   };
 }
-function pickOf(pk){ const o={stempl:pk.stempl||null,cproto:pk.cproto,bb:pk.bb||'',path:pk.path||''}; if(pk.why&&pk.why[0]) o.why=Array.isArray(pk.why[0])?pk.why[0]:pk.why;
+function pickOf(pk){ if(pk.coach) return {coach:clone(pk.coach),cpMaxWay:Object.assign({},pk.cpMaxWay),why:pk.why||[]}; const o={stempl:pk.stempl||null,cproto:pk.cproto,bb:pk.bb||'',path:pk.path||''}; if(pk.why&&pk.why[0]) o.why=Array.isArray(pk.why[0])?pk.why[0]:pk.why;
   if(pk.cycles) o.cycles=pk.cycles; if(pk.weeks) o.weeks=pk.weeks; if(pk.cproto==='mtirun') o.runFrom=pk.runFrom||1;
   if(pk.cl&&pk.cl.fs) o.cl={fs:pk.cl.fs.slice(),e:pk.cl.e}; return o }
 // Lining one up: kept on the plan until its start, then offered.

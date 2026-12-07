@@ -409,6 +409,7 @@ document.getElementById('main').addEventListener('click',e=>{
   if(a==='coachlog'){coachLogLoad();return}
   if(a==='coachlogx'){coach.logOpen=false;render();return}
   if(a==='debriefseen'){debriefSeen();return}
+  if(a==='dailyhide'){dailyHide();return}
   if(a==='minplan'){setLog(sel,'hic.min',+b.dataset.v);render();return}
   if(a==='boutplan'){setLog(sel,'hic.rounds',+b.dataset.v);render();return}
   if(a==='varadd'){
@@ -572,6 +573,26 @@ document.getElementById('main').addEventListener('click',e=>{
   if(a==='skip'){replan('Week skipped',p=>{p.skips[b.dataset.rule]=true});return}
   if(a==='unskip'){replan('Week restored',p=>{delete p.skips[b.dataset.rule]});return}
   if(a==='more'){planShow+=26;render();return}
+  // The coach building a plan, on Choose (21g-coach-plan-ui.js).
+  if(a==='cpzopen'){cpzOpen();render();window.scrollTo(0,0);return}
+  if(a==='cpzclose'){cpz=null;render();return}
+  if(a==='cpzforget'){cpzForget();render();return}
+  if(a==='cpzstep'){cpz.step=b.dataset.v;cpz.err='';render();window.scrollTo(0,0);return}
+  if(a==='cpzwk'){cpz.wk=+b.dataset.v;render();return}
+  if(a==='cpzans'){const i=+b.dataset.i;cpz.ans[i]=cpz.ans[i]===b.dataset.v?undefined:b.dataset.v;render();return}
+  if(a==='cpzway'){cpz.way[b.dataset.id]=b.dataset.v;render();return}
+  if(a==='cpzgoal'){const t=(document.getElementById('cpz-aim')||{}).value||'';if(!t.trim()){cpz.err='Say what you are training for first.';render();return}
+    if(t.trim()!==cpz.aim){cpz.aim=t.trim();cpz.talk=[];cpz.draft=null;cpz.q=[]}cpzAsk();return}
+  if(a==='cpzanswer'){const said=cpz.q.map((x,i)=>{const own=((document.getElementById('cpz-q'+i)||{}).value||'').trim();const v=own||cpz.ans[i];return v?x.q+' '+v:''}).filter(Boolean).join('\n');
+    if(!said){cpz.err='Answer at least one, or say "you decide".';render();return}cpzAsk(said);return}
+  if(a==='cpzfb'){const t=((document.getElementById('cpz-fb')||{}).value||'').trim();if(!t){cpz.err='Say what you would change.';render();return}cpzAsk(t);return}
+  if(a==='cpzanyway'){cpzAsk('I would still like a plan written for me rather than that program.');return}
+  if(a==='cpzbook'){cpz=null;render();return}
+  if(a==='cpzgo'){if(cpzGo()){render();window.scrollTo(0,0)}return}
+  // A coach-built day's items (04g-coach-plan.js).
+  if(a==='cptick'){const i=+b.dataset.i,cur=!!(((lg(sel).cp||{}).done||{})[i]);setLog(sel,'cp.done.'+i,cur?null:true);render();return}
+  if(a==='cpmaxset'){cpSetMax(b.dataset.id,+b.dataset.v,'tested');return}
+  if(a==='cpmaxin'){const inp=document.getElementById('cpmax-'+b.dataset.id);if(inp&&cpSetMax(b.dataset.id,+inp.value,'entered'))return;if(inp)inp.focus();return}
   if(a==='testmore'||a==='testmorerm'){
     const k=b.dataset.k, T=(lg(sel).test||{})[k]||{}, M=testMore(T).map(x=>Object.assign({},x));
     if(a==='testmore') M.push({target:testNextW(k,T)}); else M.splice(+b.dataset.i,1);

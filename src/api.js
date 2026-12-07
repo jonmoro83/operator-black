@@ -19,6 +19,8 @@
 //   GET  /api/coach/log           → your past questions and answers, newest first
 //   POST /api/coach/fill          → the program chooser's answers, read from a goal in your words
 //   POST /api/coach/sessions      → swaps that suit a goal, for a cluster of conditioning sessions
+//   POST /api/coach/plan          → a coach-built plan: questions, a book that fits, or a draft
+//   POST /api/coach/daily         → the coach's message for the day, written once and kept
 //   POST /api/admin/catalog       → (admins) add or change a shared exercise
 //   DELETE /api/admin/catalog/<id> → (admins) drop one they added
 //   GET  /api/admin/users         → (admins) everyone, with counts and last activity
@@ -41,6 +43,7 @@
 
 import { vapidPublicKey } from "./webpush.js";
 import { GUIDE_TEXT } from "./guide-text.js";
+import { quotesFor } from "./quotes.js";
 
 const DOC_PATH = /^(plan\/main|logs\/\d{4}-\d{2}-\d{2}|programs\/[a-z0-9-]{1,40})$/;
 // The shape of a date is not the same as a date. 2026-02-31 and 2026-13-99 both match the
@@ -113,6 +116,8 @@ async function serve(request, env) {
   if (route === "coach" && request.method === "POST") return askCoach(request, env, user);
   if (route === "coach/fill" && request.method === "POST") return fillChooser(request, env, user);
   if (route === "coach/sessions" && request.method === "POST") return suggestSessions(request, env, user);
+  if (route === "coach/plan" && request.method === "POST") return coachPlanCall(request, env, user);
+  if (route === "coach/daily" && request.method === "POST") return coachDaily(request, env, user);
   if (route === "coach" && request.method === "GET") {
     const h = await coachHistory(env, user, 30);
     return json({ ...h, used: await coachUsed(env, user), cap: COACH_CAP,
@@ -676,10 +681,10 @@ function ftsQuery(raw) {
   return { strict: q.join(" AND "), loose: q.join(" OR "), terms: keep };
 }
 
-/* The MTI article archive shares the table with the books but is searched on its own.
-   It is nearly 8,000 chunks against the books' 600, so one ranking over both would
-   bury the books under it -- and the books are the authority. */
-const LIB_ARTICLES = "mti";
+/* MTI's article archive and its member training plans share the table with the books but
+   are searched on their own. Together they are many times the books' size, so one ranking
+   over everything would bury the books under them -- and the books are the authority. */
+const LIB_ARTICLES = ["mti", "mtip"];
 
 /* Strict first, widening only if it came back with too little to go on. Three is the
    threshold: fewer than that and an answer is being built on one lucky passage.
@@ -690,8 +695,8 @@ async function libSearch(env, q, n, from = "books") {
     if (!match) return [];
     const { results } = await env.DB.prepare(
       `SELECT doc, ref, body, bm25(lib_chunk) AS score FROM lib_chunk
-       WHERE lib_chunk MATCH ?1 AND doc ${from === "articles" ? "=" : "!="} ?3 ORDER BY score LIMIT ?2`
-    ).bind(match, n, LIB_ARTICLES).all();
+       WHERE lib_chunk MATCH ?1 AND doc ${from === "articles" ? "IN" : "NOT IN"} (?3, ?4) ORDER BY score LIMIT ?2`
+    ).bind(match, n, ...LIB_ARTICLES).all();
     return results || [];
   };
   const strict = await run(q.strict);
@@ -722,6 +727,7 @@ GROUNDING, in order of authority:
 1. THE BOOKS. Passages from the person's own copies that match the question's words are supplied under <library>. When they answer the question, follow them and cite them as [tb1 p12] using the doc and ref given. If they do not answer it, or you need the rest of a passage, a named session, or a different part of a book, call search_library with your own short query in the words the book would use ("meat eater burpees", "operator deload week"). Three rounds of searching at most, across both search tools, then answer with what you have. Tactical Barbell III and Mass Protocol are the same book.
 1a. WESTSIDE. The library also holds Louie Simmons's The Westside Barbell Book of Methods, doc wsbb, cited the same way [wsbb p48]. It is a powerlifting system, not Tactical Barbell: max effort and dynamic effort days, bands and chains, box squats, special exercises for weak points, GPP and sled work. Use it for what it covers well -- why a squat, bench or deadlift stalls and which special exercise attacks it, speed work, accessory and back work. It programs for a powerlifting meet, so do not lift its percentages, frequencies or meet peaking into the person's Tactical Barbell plan as though they belonged there. Where it and a Tactical Barbell book disagree about the person's program, follow Tactical Barbell and say that Westside differs.
 1b. MTI'S ARTICLES. Mountain Tactical Institute's research archive: Rob Shaul's mini-studies with lab rats, research reviews, Q&As and programming notes, 2011 on. Passages that match the question are supplied under <articles>, and search_articles searches it with your own query. Use it for what the books leave open or treat briefly: rucking, mountain and event-specific prep, assessments and their standards, durability, what MTI's own studies found. Cite an article by the title given in ref, e.g. [mti "Mini Study: Threshold Ruck Intervals…" (2017)]. MTI is a different system from Tactical Barbell: where an article and a book disagree, follow the book and say the article differs. An article's study is a small group of volunteers over a few weeks; say so rather than presenting it as settled science.
+1c. MTI'S TRAINING PLANS. The same search also covers the person's MTI membership: every plan on MTI's member site, doc mtip, about 600 of them -- the monthly Operator Sessions, the Greek Hero, Pirate and Virtue series, Busy Operator, selection, school and fitness-test plans, run, ruck, strength and mountain plans -- with each plan's overview and every week's days as written. Cite a plan by the ref given, e.g. [mtip "Busy Operator II · Week 3"]. Use them when asked what an MTI plan prescribes, how MTI would train for a selection, school, test or event, or for a session to borrow. They are another system's programs: do not slot one into the person's Tactical Barbell plan without saying it would replace or change what the app has scheduled, and where a plan and a Tactical Barbell book disagree, follow the book and say the plan differs.
 2. THE APP. The person trains inside Operator Black, and its Guide is supplied under <guide>: how it schedules weeks, picks weights, runs its timers, scores conditioning, and what each setting means. Answer questions about the app from the Guide, and do not describe a feature it does not list.
 3. THE PLAN. The state block below is what the app has actually scheduled and logged. It is authoritative for what the person is doing — never contradict it about their own numbers or dates.
 3b. THE WEEK AHEAD. state.weekAhead, when present, is the app's own schedule for the next seven days. On Black, each conditioning day carries the session the app recommends from the person's cluster and the reasons, each citing a Tactical Barbell II page; "picked" means the person chose that session over the recommendation. The recommendation already applies the book's rules for choosing HICs. When asked what conditioning to do, start from it: endorse it, or if you suggest something else, say plainly that it differs from the app's pick and why. Name sessions exactly as the app names them.
@@ -801,7 +807,7 @@ const LIB_TOOL = {
 };
 const ARTICLE_TOOL = {
   name: "search_articles",
-  description: "Full-text search of Mountain Tactical Institute's article archive: about 2,200 research write-ups, mini-studies, Q&As and programming notes by Rob Shaul and MTI, 2011 on. Returns the best-matching passages with the article title and year to cite. Secondary to the books. Use short queries.",
+  description: "Full-text search of Mountain Tactical Institute: its article archive (about 2,200 research write-ups, mini-studies, Q&As and programming notes, 2011 on, doc mti) and the person's member training plans (about 600 plans, each overview and every week's days, doc mtip). Returns the best-matching passages with the article title or the plan and week to cite. Secondary to the books. Use short queries, e.g. a plan's name and week.",
   input_schema: {
     type: "object",
     properties: { query: { type: "string", description: "Two to six words, e.g. \"ruck pace intervals\" or \"aerobic base assessment\"." } },
@@ -1406,6 +1412,236 @@ async function suggestSessions(request, env, user) {
   return json({ ...result, used: used + 1, cap: COACH_CAP }, 200, { "cache-control": "no-store" });
 }
 
+/* Coach-built plans (asked 2026-12-07): "allow the coach to build a custom plan for a user
+   using all of the information available (tactical barbell, MTI, westside, etc.) ... The
+   user can describe their goals and their coach tailors a plan. The coach can ask any
+   additional questions required and then ask the user for feedback on the plan before
+   making it active."
+
+   One endpoint for every step of that conversation. The page sends the goal, the talk so
+   far (the coach's questions and the person's answers and feedback), the last draft if
+   there is one, and what the app can run: the lifts with their variants and maxes, the
+   conditioning sessions, and the book programs it already schedules. The coach answers
+   in one of three ways:
+     ask    up to four questions it needs answered first
+     book   a built-in program already fits, so it says which rather than writing a
+            near-copy of it (Jon agreed 2026-12-07)
+     plan   a plan, day by day, in the app's terms (see 04g-coach-plan.js)
+   It can search the books and MTI (articles and member plans) first, as the coach does.
+   Nothing it writes is made active here: the page shows the draft, takes feedback, and
+   the person makes it active.
+
+   A plan is long to write, so the reply can take a few minutes. The response is a stream
+   that sends a space every ten seconds until the JSON is ready, which keeps a phone's
+   connection open; leading whitespace is still valid JSON. Errors therefore come back
+   as {error} with a 200. */
+const CP_WEEKS = 16, CP_TALK = 16, CP_SEARCHES = 4;
+const CP_SYSTEM = `You are a strength and conditioning coach writing a training plan for one person, inside their own training app. You work in the Tactical Barbell system, and you also draw on Mountain Tactical Institute (articles and member training plans) and Westside Barbell.
+
+Sources, in order of authority:
+1. The Tactical Barbell books (tb1, tb2, tb3, aa). Where a source disagrees with them, follow the book.
+2. Westside Barbell Book of Methods (wsbb), for max effort and dynamic effort work, special exercises and GPP.
+3. MTI's member plans (mtip) and articles (mti). A plan's weeks are a strong template for event-specific training (selection, rucking, mountain sports, a fitness test).
+Search them with search_library and search_articles before you write: read the program or plan you are adapting. Cite what you used in each day's "src" (e.g. "TB2 p88", "mtip Busy Operator II · Week 3", "wsbb p41"); write "Coach" for your own judgment. Never invent page numbers.
+
+How to answer, as "mode":
+- "ask": you need to know something before you can write a good plan (days available, equipment, injuries, event date, current fitness). Up to four short questions, each with a few likely answers in "options". Ask only what changes the plan, and only once: if the talk already answers it, do not ask again.
+- "book": one of the programs in <books> already fits as written. Name its key in "book" and say why in "message". Do not write a plan that is a near-copy of a book program.
+- "plan": write the plan.
+
+The plan, in the app's terms. Every week has exactly seven days, Monday first; a rest day is null. Each day has a short title, an optional one-line note, a src, and items:
+- {"k":"lift"} one of the app's lifts (the keys in <lifts>), as sets "s" × reps "r" at "p" percent of the person's max. "vr" is a variant key from that lift's list, or "" for the lift as is. A variant's weight is worked out from the main lift's max, so still give the percentage of the variant's own max. Each lift at most once a day.
+- {"k":"cond"} one of the app's conditioning sessions (the keys in <sessions>), with "min" minutes if the duration matters (0 otherwise) and a note for anything specific (load, pace, terrain).
+- {"k":"mv"} a loaded movement the app keeps no max for (power clean, trap bar deadlift, sled drag, kettlebell swing, ...), as s × r at p percent of its own max. Declare each in "movements" with a short lowercase id (letters and digits) and its name. The person will enter that max or test it on the first session that has it.
+- {"k":"txt"} anything else: drills, mobility, bodyweight circuits, rucks, accessories with no percentage. "name", "dose" (e.g. "3 × 10", "6 mi"), "note".
+Loads are always percentages of a max, never pounds, RPE or "heavy". Where a source prescribes load another way, convert it ("hard but doable for 5" is about 80%; RPE 8 for 3 is about 85%).
+Prefer the app's lifts and sessions over written items whenever one fits, so the app can work out weights and run timers.
+At most ${CP_WEEKS} weeks. Write every week out; do not write "repeat week 2". Build in deloads or tapers the way the source does. Fit the days they said they have.
+
+"message" is what you say to the person: for "plan", two to four plain sentences on how the plan is built and why, and, if you are revising, what you changed. Then ask for their feedback. For "ask", a sentence of context.`;
+
+function cpSchema(liftKeys, varKeys, fmtKeys, bookKeys) {
+  const S = (x) => ({ type: "string", ...(x || {}) }), I = { type: "integer" }, N = { type: "number" };
+  const obj = (props) => ({ type: "object", properties: props, required: Object.keys(props), additionalProperties: false });
+  const item = { anyOf: [
+    obj({ k: { type: "string", const: "lift" }, lift: S({ enum: liftKeys }), vr: S({ enum: ["", ...varKeys] }), s: I, r: I, p: N, note: S() }),
+    obj({ k: { type: "string", const: "cond" }, fmt: S({ enum: fmtKeys }), min: I, note: S() }),
+    obj({ k: { type: "string", const: "mv" }, id: S(), s: I, r: I, p: N, note: S() }),
+    obj({ k: { type: "string", const: "txt" }, name: S(), dose: S(), note: S() }),
+  ] };
+  const day = { anyOf: [{ type: "null" }, obj({ title: S(), note: S(), src: S(), items: { type: "array", items: item } })] };
+  return obj({
+    mode: S({ enum: ["ask", "book", "plan"] }),
+    message: S(),
+    questions: { type: "array", items: obj({ q: S(), options: { type: "array", items: S() } }) },
+    book: S({ enum: ["", ...bookKeys] }),
+    plan: obj({
+      name: S(), summary: S(),
+      weeks: { type: "array", items: obj({ phase: S(), days: { type: "array", items: day } }) },
+      movements: { type: "array", items: obj({ id: S(), name: S() }) },
+    }),
+  });
+}
+const cpKey = (s) => /^[a-z][a-z0-9]{0,23}$/.test(String(s)) ? String(s) : null;
+const cpStr = (s, n) => String(s == null ? "" : s).trim().slice(0, n);
+/* The model's plan in the stored shape, with what the schema cannot say checked here:
+   seven days a week, movements declared, numbers in range. Problems are returned so one
+   repair round can be asked for; the page checks again (cpCheck) before it is used. */
+function cpClean(raw, ok) {
+  const errs = [], P = raw || {};
+  const mv = {};
+  for (const m of (Array.isArray(P.movements) ? P.movements : []).slice(0, 20)) { const id = cpKey(m && m.id); if (id && cpStr(m.name, 60)) mv[id] = { name: cpStr(m.name, 60) } }
+  const W = (Array.isArray(P.weeks) ? P.weeks : []).slice(0, CP_WEEKS);
+  if (!W.length) errs.push("The plan has no weeks.");
+  const int = (x, lo, hi) => Number.isInteger(+x) && +x >= lo && +x <= hi;
+  const weeks = W.map((w, wi) => {
+    const D = Array.isArray(w && w.days) ? w.days : [];
+    if (D.length !== 7) errs.push(`Week ${wi + 1} has ${D.length} days; it needs exactly 7, Monday first, null for rest.`);
+    const days = Array.from({ length: 7 }, (_, di) => {
+      const d = D[di]; if (!d || !Array.isArray(d.items) || !d.items.length) return null;
+      const at = `Week ${wi + 1} day ${di + 1}`, seen = new Set();
+      const items = d.items.slice(0, 12).map((it) => {
+        if (!it) return null;
+        if (it.k === "lift") {
+          if (!ok.lift.has(it.lift)) { errs.push(`${at}: "${it.lift}" is not one of the lifts.`); return null }
+          if (seen.has(it.lift)) { errs.push(`${at}: ${it.lift} twice in one day; make the second a txt item.`); return null }
+          seen.add(it.lift);
+          if (it.vr && !(ok.vars[it.lift] || []).includes(it.vr)) errs.push(`${at}: "${it.vr}" is not a variant of ${it.lift}.`);
+          if (!int(it.s, 1, 30) || !int(it.r, 1, 30) || !(+it.p > 0 && +it.p <= 110)) errs.push(`${at}: ${it.lift} needs sets and reps from 1 to 30 and a percentage up to 110.`);
+          return { k: "lift", lift: it.lift, ...(it.vr ? { vr: it.vr } : {}), s: +it.s, r: +it.r, p: Math.round(+it.p * 10) / 10, ...(cpStr(it.note, 200) ? { note: cpStr(it.note, 200) } : {}) };
+        }
+        if (it.k === "cond") {
+          if (!ok.fmt.has(it.fmt)) { errs.push(`${at}: "${it.fmt}" is not one of the sessions.`); return null }
+          return { k: "cond", fmt: it.fmt, ...(int(it.min, 1, 600) ? { min: +it.min } : {}), ...(cpStr(it.note, 200) ? { note: cpStr(it.note, 200) } : {}) };
+        }
+        if (it.k === "mv") {
+          if (!mv[it.id]) errs.push(`${at}: movement "${it.id}" is not declared in movements.`);
+          if (!int(it.s, 1, 30) || !int(it.r, 1, 30) || !(+it.p > 0 && +it.p <= 110)) errs.push(`${at}: ${it.id} needs sets and reps from 1 to 30 and a percentage up to 110.`);
+          return { k: "mv", id: String(it.id), s: +it.s, r: +it.r, p: Math.round(+it.p * 10) / 10, ...(cpStr(it.note, 200) ? { note: cpStr(it.note, 200) } : {}) };
+        }
+        if (it.k === "txt" && cpStr(it.name, 100)) return { k: "txt", name: cpStr(it.name, 100), ...(cpStr(it.dose, 60) ? { dose: cpStr(it.dose, 60) } : {}), ...(cpStr(it.note, 200) ? { note: cpStr(it.note, 200) } : {}) };
+        return null;
+      }).filter(Boolean);
+      return items.length ? { title: cpStr(d.title, 40), ...(cpStr(d.note, 240) ? { note: cpStr(d.note, 240) } : {}), ...(cpStr(d.src, 120) ? { src: cpStr(d.src, 120) } : {}), items } : null;
+    });
+    return { phase: cpStr(w && w.phase, 30), days };
+  });
+  if (!cpStr(P.name, 60)) errs.push("The plan has no name.");
+  return { plan: { v: 1, name: cpStr(P.name, 60), summary: cpStr(P.summary, 400), weeks, mv }, errs: [...new Set(errs)].slice(0, 15) };
+}
+function cpLines(body) {
+  const lifts = (Array.isArray(body.lifts) ? body.lifts : []).slice(0, 8).map((l) => ({
+    k: cpKey(l && l.k), name: cpStr(l && l.name, 60), max: +(l && l.max) > 0 ? Math.round(+l.max) : null,
+    vars: (Array.isArray(l && l.vars) ? l.vars : []).slice(0, 16).map((v) => ({ k: cpKey(v && v.k), name: cpStr(v && v.name, 60) })).filter((v) => v.k),
+  })).filter((l) => l.k);
+  const sessions = (Array.isArray(body.sessions) ? body.sessions : []).slice(0, 160).map((c) => ({ k: cpKey(c && c.k), name: cpStr(c && c.name, 80), cat: cpStr(c && c.cat, 8), about: cpStr(c && c.about, 160) })).filter((c) => c.k);
+  const books = (Array.isArray(body.books) ? body.books : []).slice(0, 40).map((b) => ({ k: cpKey(b && b.k), name: cpStr(b && b.name, 80), about: cpStr(b && b.about, 200) })).filter((b) => b.k);
+  return { lifts, sessions, books };
+}
+async function coachPlanCall(request, env, user) {
+  if (!env.ANTHROPIC_API_KEY) return json({ error: "The coach is not configured. Set ANTHROPIC_API_KEY." }, 503);
+  const body = await request.json().catch(() => ({}));
+  const aim = cpStr(body.aim, FILL_MAX);
+  if (!aim) return json({ error: "Say what you are training for." }, 400);
+  const { lifts, sessions, books } = cpLines(body);
+  if (!lifts.length || !sessions.length) return json({ error: "The page did not send what the app can run." }, 400);
+  const used = await coachUsed(env, user);
+  if (used >= COACH_CAP) return json({ error: `That is ${COACH_CAP} coach calls this month, which is the cap. It resets on the 1st.` }, 429);
+  if ((await coachFailed(env, user)) >= COACH_CAP) return json({ error: "Too many coach calls have failed this month, so the coach is paused until the 1st." }, 429);
+  const said = String(body.today || "");
+  const today = realDate(said) && Math.abs(Date.parse(said) - Date.now()) < 2 * 86400000 ? said : new Date().toISOString().slice(0, 10);
+  const talk = (Array.isArray(body.talk) ? body.talk : []).slice(-CP_TALK)
+    .map((t) => ({ who: t && t.who === "coach" ? "Coach" : "Them", text: cpStr(t && t.text, 1500) })).filter((t) => t.text);
+  const draft = body.draft && typeof body.draft === "object" ? JSON.stringify(body.draft).slice(0, 60000) : "";
+  const ok = { lift: new Set(lifts.map((l) => l.k)), fmt: new Set(sessions.map((s) => s.k)), vars: Object.fromEntries(lifts.map((l) => [l.k, l.vars.map((v) => v.k)])) };
+  const schema = cpSchema([...ok.lift], [...new Set(lifts.flatMap((l) => l.vars.map((v) => v.k)))], [...ok.fmt], books.map((b) => b.k));
+
+  const q = [aim, ...talk.filter((t) => t.who === "Them").map((t) => t.text)].join(" ");
+  const [lib, art] = await Promise.all([libSearch(env, ftsQuery(q), 6), libSearch(env, ftsQuery(q), 6, "articles")]);
+  const cites = [];
+  const cite = (h) => { if (!cites.some((c) => c.doc === h.doc && c.ref === h.ref)) cites.push({ doc: h.doc, ref: h.ref }) };
+  for (const h of (lib.hits || []).concat(art.hits || [])) cite(h);
+  const content = `Today is ${today}.\n\n<goal>${aim}</goal>\n\n` +
+    `<talk>\n${talk.map((t) => `${t.who}: ${t.text}`).join("\n") || "(nothing yet)"}\n</talk>\n\n` +
+    (draft ? `<draft>${draft}</draft>\nRevise this draft from their feedback in the talk; keep what they did not ask to change.\n\n` : "") +
+    `<lifts>\n${lifts.map((l) => `${l.k} | ${l.name} | max ${l.max ? l.max : "none yet"} | variants: ${l.vars.map((v) => `${v.k} (${v.name})`).join(", ") || "none"}`).join("\n")}\n</lifts>\n\n` +
+    `<sessions>\n${sessions.map((c) => `${c.k} | ${c.cat} | ${c.name}${c.about ? " | " + c.about : ""}`).join("\n")}\n</sessions>\n\n` +
+    `<books>\n${books.map((b) => `${b.k} | ${b.name}${b.about ? " | " + b.about : ""}`).join("\n") || "(none)"}\n</books>\n\n` +
+    `<library>${(lib.hits || []).map(passageOf).join("\n") || "(nothing in the books matched)"}</library>\n<articles>${(art.hits || []).map(passageOf).join("\n") || "(nothing from MTI matched)"}</articles>`;
+
+  const id = crypto.randomUUID();
+  const usage = { input_tokens: 0, output_tokens: 0 };
+  const log = (okv, result, model) => env.DB.prepare(
+    `INSERT INTO coach_fill (id, user, at, aim, result, model, tokens_in, tokens_out, ok)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)`
+  ).bind(id, user, Date.now(), "plan: " + aim, JSON.stringify(result || {}).slice(0, 200000), model || COACH_MODEL, usage.input_tokens, usage.output_tokens, okv).run();
+
+  const work = async () => {
+    const messages = [{ role: "user", content }];
+    const payload = { model: COACH_MODEL, max_tokens: 32000, system: CP_SYSTEM, messages, tools: [LIB_TOOL, ARTICLE_TOOL],
+      output_config: { effort: "high", format: { type: "json_schema", schema } } };
+    let data, repaired = false, out;
+    for (let round = 0; ; ) {
+      const res = await fetch("https://api.anthropic.com/v1/messages", { method: "POST",
+        headers: { "content-type": "application/json", "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01" },
+        body: JSON.stringify(payload) }).catch(() => null);
+      data = res ? await res.json().catch(() => null) : null;
+      if (!res || !res.ok || !data) { await log(0, null); return { error: data && data.error && data.error.type === "rate_limit_error" ? "The coach is rate limited just now. Try again in a minute." : "The coach could not be reached. Try again." } }
+      usage.input_tokens += (data.usage || {}).input_tokens || 0; usage.output_tokens += (data.usage || {}).output_tokens || 0;
+      const asks = (data.content || []).filter((c) => c.type === "tool_use" && (c.name === LIB_TOOL.name || c.name === ARTICLE_TOOL.name));
+      if (data.stop_reason === "tool_use" && asks.length && round < CP_SEARCHES) {
+        messages.push({ role: "assistant", content: data.content });
+        const results = [];
+        for (const t of asks) {
+          const inArt = t.name === ARTICLE_TOOL.name;
+          const r = await libSearch(env, ftsQuery(String((t.input || {}).query || "")), 6, inArt ? "articles" : "books");
+          for (const h of r.hits || []) cite(h);
+          results.push({ type: "tool_result", tool_use_id: t.id, content: (r.hits || []).length ? r.hits.map(passageOf).join("\n") : `Nothing in the ${inArt ? "articles and plans" : "books"} matched. Try other words, or write from what you have.` });
+        }
+        messages.push({ role: "user", content: results });
+        if (round === CP_SEARCHES - 1) payload.tool_choice = { type: "none" };
+        round++; continue;
+      }
+      if (data.stop_reason === "refusal" || data.stop_reason === "max_tokens") { await log(0, null, data.model); return { error: data.stop_reason === "max_tokens" ? "The plan ran too long to write. Ask for fewer weeks." : "The coach would not write that plan. Try putting the goal another way." } }
+      const parsed = safeParse((data.content || []).filter((c) => c.type === "text").map((c) => c.text).join(""));
+      if (!parsed) { await log(0, null, data.model); return { error: "The coach's answer could not be read. Try again." } }
+      const msg = cpStr(parsed.message, 1500);
+      if (parsed.mode === "ask") {
+        const qs = (Array.isArray(parsed.questions) ? parsed.questions : []).slice(0, 4).map((x) => ({ q: cpStr(x && x.q, 300), options: (Array.isArray(x && x.options) ? x.options : []).slice(0, 6).map((o) => cpStr(o, 80)).filter(Boolean) })).filter((x) => x.q);
+        if (qs.length) { out = { mode: "ask", message: msg, questions: qs }; break }
+      }
+      if (parsed.mode === "book" && books.some((b) => b.k === parsed.book)) { out = { mode: "book", message: msg, book: parsed.book }; break }
+      const c = cpClean(parsed.plan, ok);
+      if (c.errs.length && !repaired) {
+        // One repair round: the same conversation, told what is wrong.
+        repaired = true;
+        messages.push({ role: "assistant", content: data.content });
+        messages.push({ role: "user", content: `The app cannot run that plan as written:\n- ${c.errs.join("\n- ")}\nWrite it again with these fixed, as mode "plan".` });
+        payload.tool_choice = { type: "none" };
+        continue;
+      }
+      if (c.errs.length) { await log(0, null, data.model); return { error: "The coach wrote a plan the app cannot run. Try again.", problems: c.errs } }
+      out = { mode: "plan", message: msg, plan: c.plan };
+      break;
+    }
+    out.cites = cites.slice(0, 16);
+    await log(1, out, data.model);
+    return { ...out, used: used + 1, cap: COACH_CAP };
+  };
+  // A space every ten seconds until the answer is ready.
+  const { readable, writable } = new TransformStream();
+  const w = writable.getWriter(), enc = new TextEncoder();
+  const beat = setInterval(() => { w.write(enc.encode(" ")).catch(() => {}) }, 10000);
+  (async () => {
+    let r;
+    try { r = await work() } catch { r = { error: "The coach could not finish that plan. Try again." } }
+    clearInterval(beat);
+    await w.write(enc.encode(JSON.stringify(r))).catch(() => {});
+    await w.close().catch(() => {});
+  })();
+  return new Response(readable, { status: 200, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
+}
+
 function logCoach(env, x) {
   return env.DB.prepare(
     `INSERT INTO coach_log (id, user, asked_at, question, answer, cites, model, tokens_in, tokens_out, ok, stop, thread)
@@ -1547,6 +1783,66 @@ async function debriefFor(env, user, now) {
       .map((h) => [h.doc + "\u0000" + h.ref, { doc: h.doc, ref: h.ref }])).values()]),
     data.model || COACH_MODEL, usage.input_tokens || 0, usage.output_tokens || 0).run();
   return { week: wk.from };
+}
+
+/* ---------------- the coach's message for the day ----------------
+   Asked 2026-12-07: "set it up to have the coach provide a motivational message each
+   day." Written the first time Today is opened on a date, from the person's own log and
+   today's session, and kept, so every later open that day shows the same one. Short and
+   specific: what they did, what today is for, how far off the goal is. It may use one
+   idea from the books or MTI on consistency and showing up, named, never invented.
+
+   Its own brief and the state block, not the full coach prompt with the Guide: a few
+   sentences do not need 30k tokens of context. Not counted against the monthly cap,
+   because it is not asked for and the person could not spend it any other way; the
+   table's key makes it one a day. Off in Setup (plan.coachDaily === false). */
+const DAILY_SYSTEM = `You are this person's strength and conditioning coach, inside their training app. Once a day you write them a short message to read when they open the app: motivation, grounded in their own training. The <state> block is their plan, maxes, goals and recent log; state.weekAhead, when present, starts with today.
+
+- Make it about them, specifically: today's session and what it is for, something they actually did recently (a heavier set, a streak of sessions, a PR, a hard week finished), or how far off their event or goal is. Name the specific thing, with the number where there is one.
+- A rest day: rest is part of the training, and say what it is doing for them.
+- If they have missed sessions lately, point at the next one without guilt.
+- You may use one idea from <library> or <articles> (Tactical Barbell or Mountain Tactical Institute on consistency, discipline, showing up), naming the source as e.g. (TB1 p12) or (MTI "article title"). Never invent a quote, a page or a study.
+- Two or three sentences of your own, under 60 words. Plain and direct, coach to athlete. No emoji, no hashtags, no exclamation marks, no stock phrases like "you've got this" or "crush it".
+- <quotes> holds a few quotes from history for today. If one fits what today is for, you may use it: copy it word for word inside quotation marks, then the person it is by, e.g. "Dripping water hollows a stone." (Ovid). One marked attributed is credited "attributed to" that person. Use at most one, it does not count toward the 60 words, and never quote anything that is not in <quotes>. Most days a quote is welcome; skip it if none fits.
+- Do not start the way <yesterday> started, and do not repeat its point.
+Reply with the message only.`;
+const DAILY_ASK = "consistency discipline showing up mindset";
+async function coachDaily(request, env, user) {
+  if (!env.ANTHROPIC_API_KEY) return json({ off: true });
+  const body = await request.json().catch(() => ({}));
+  const said = String(body.today || "");
+  if (!realDate(said) || Math.abs(Date.parse(said) - Date.now()) > 2 * 86400000) return json({ error: "Which day?" }, 400);
+  const have = await env.DB.prepare("SELECT day, text FROM coach_daily WHERE user = ?1 AND day = ?2").bind(user, said).first();
+  if (have) return json({ day: have.day, text: have.text }, 200, { "cache-control": "no-store" });
+  const plan = (await readPlan(env, user)) || {};
+  if (plan.coachDaily === false) return json({ off: true });
+  const prev = await env.DB.prepare("SELECT text FROM coach_daily WHERE user = ?1 AND day < ?2 ORDER BY day DESC LIMIT 1").bind(user, said).first();
+  const [state, lib, art] = await Promise.all([
+    coachState(env, user, said, cleanAhead(body.ahead)),
+    libSearch(env, ftsQuery(DAILY_ASK), 3),
+    libSearch(env, ftsQuery(DAILY_ASK), 2, "articles"),
+  ]);
+  let res;
+  try {
+    res = await fetch("https://api.anthropic.com/v1/messages", { method: "POST",
+      headers: { "content-type": "application/json", "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01" },
+      body: JSON.stringify({ model: COACH_MODEL, max_tokens: 1500, output_config: { effort: "low" },
+        system: `${DAILY_SYSTEM}\n\n<state>${JSON.stringify(state)}</state>`,
+        messages: [{ role: "user", content: `Today is ${said}.\n\n<yesterday>${prev ? prev.text : "(none)"}</yesterday>\n\n` +
+          `<quotes>\n${quotesFor(said).map((q) => `"${q.t}" | ${q.by}${q.src ? " | " + q.src : ""}${q.att ? " | attributed" : ""}`).join("\n")}\n</quotes>\n\n` +
+          `<library>${(lib.hits || []).map(passageOf).join("\n") || "(nothing matched)"}</library>\n<articles>${(art.hits || []).map(passageOf).join("\n") || "(nothing matched)"}</articles>\n\nWrite today's message.` }] }),
+    });
+  } catch { return json({ error: "The coach could not be reached." }, 502) }
+  if (!res.ok) return json({ error: "The coach could not be reached." }, 502);
+  const data = await res.json();
+  const text = data.stop_reason === "refusal" ? "" : (data.content || []).filter((c) => c.type === "text").map((c) => c.text).join("").trim().slice(0, 900);
+  if (!text) return json({ error: "No message today." }, 502);
+  const u = data.usage || {};
+  await env.DB.prepare(`INSERT OR IGNORE INTO coach_daily (user, day, created_at, text, model, tokens_in, tokens_out) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)`)
+    .bind(user, said, Date.now(), text, data.model || COACH_MODEL, u.input_tokens || 0, u.output_tokens || 0).run();
+  // Two tabs at once: whichever was stored first is the day's message.
+  const kept = await env.DB.prepare("SELECT text FROM coach_daily WHERE user = ?1 AND day = ?2").bind(user, said).first();
+  return json({ day: said, text: kept ? kept.text : text }, 200, { "cache-control": "no-store" });
 }
 
 // The latest debrief, for a week or so after it lands. An old one is history, not news.
