@@ -46,6 +46,15 @@ check of 2026-10-02, the plyo PDF, interval alert lateness, and alerts with the 
 
 ## Next up
 
+- **Coach plans still dropped at 115 s (reported 2026-12-07, on 3.113).** Fixed in 3.114.
+  The live log showed the coach had finished every plan (12:53, 12:54, 12:59, 13-24k
+  output tokens): the phone's request is cut at about two minutes whatever is sent down
+  it, so 3.113's keep-alives could not help. The page now names each request (`job`, a
+  UUID, used as the `coach_fill` id) and, if the connection drops, polls
+  `GET /api/coach/plan/<job>` every 6 s for up to 8 minutes; `GET /api/coach/plan/latest?since=`
+  recovers one finished after the app was closed (opening the draft asks, within the last
+  half hour, from `cpDraft.ts`). Only the person's own rows. **Owed:** a plan drafted on the
+  phone end to end.
 - **Coach plans dropped on the phone (reported 2026-12-07: "That did not go through" on
   the questions screen).** Fixed in 3.113. The first call (questions) was logged; the
   plan call left no `coach_fill` row at all, so the client had gone and the Worker went

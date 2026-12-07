@@ -16,7 +16,7 @@ function cpzOpen(){
        :{step:'goal',aim:String((plan.programGoals||{}).aim||''),talk:[],q:[],draft:null,book:'',msg:'',cites:[],ans:{},wk:1,way:{},when:'next'};
   return true;
 }
-function cpzKeep(){ mutatePlan(p=>{ p.cpDraft={aim:cpz.aim,talk:cpz.talk.slice(-16),q:cpz.q,draft:cpz.draft,book:cpz.book,msg:cpz.msg,cites:cpz.cites,at:realToday()} }) }
+function cpzKeep(){ mutatePlan(p=>{ p.cpDraft={aim:cpz.aim,talk:cpz.talk.slice(-16),q:cpz.q,draft:cpz.draft,book:cpz.book,msg:cpz.msg,cites:cpz.cites,at:realToday(),ts:Date.now()} }) }
 function cpzForget(){ cpz=null; mutatePlan(p=>{ delete p.cpDraft }); return true }
 
 // What the app can run, for the coach to write in: lifts with their variants and maxes,
@@ -29,41 +29,72 @@ function cpzBody(){
     sessions:Object.entries(HIC).map(([k,H])=>({k,name:H.name,cat:hicTbCat(k),about:H.sys||''})),
     books:Object.entries(STEMPL).map(([k,T])=>({k,name:T.name,about:T.blurb||''}))};
 }
+function cpzJob(){ try{ return crypto.randomUUID() }catch{ const h=()=>Math.floor(Math.random()*65536).toString(16).padStart(4,'0'); return `${h()}${h()}-${h()}-4${h().slice(1)}-a${h().slice(1)}-${h()}${h()}${h()}` } }
+// The coach's answer, however it arrived. False if it could not be used.
+function cpzTake(r){
+  if(!cpz||!r) return false;
+  if(r.error){ cpz.err=r.error; return false }
+  if(r.used!=null) coach.used=r.used;
+  if(r.mode==='plan'){ const errs=cpCheck(r.plan); if(errs.length){ cpz.err='The coach wrote something the app cannot run: '+errs[0]+' Try again.'; return false } }
+  cpz.msg=r.message||''; cpz.cites=r.cites||[];
+  if(r.message) cpz.talk.push({who:'coach',text:r.message});
+  if(r.mode==='ask'){ cpz.q=r.questions||[]; cpz.ans={}; cpz.step='ask'; cpz.talk.push({who:'coach',text:cpz.q.map(x=>x.q).join(' ')}) }
+  else if(r.mode==='book'){ cpz.book=r.book; cpz.step='book' }
+  else if(r.mode==='plan'){ cpz.draft=r.plan; cpz.q=[]; cpz.book=''; cpz.step='draft'; cpz.wk=1 }
+  else return false;
+  cpzKeep(); window.scrollTo(0,0);
+  return true;
+}
+/* On the phone the request is cut at about two minutes whatever is sent down it
+   (2026-12-07), and a full plan can take longer. The server carries on and keeps the
+   answer under the id sent with the request, so a dropped connection becomes waiting:
+   ask after it every few seconds, for up to eight minutes. */
+const CPZ_POLL=6000, CPZ_WAIT=8*60000;
+function cpzPoll(job,t0,undo){
+  if(!cpz||cpz.wait!==job) return;
+  api('GET','/coach/plan/'+job).then(r=>{
+    if(!cpz||cpz.wait!==job) return;
+    if(r&&r.pending){
+      if(Date.now()-t0<CPZ_WAIT){ setTimeout(()=>cpzPoll(job,t0,undo),CPZ_POLL); return }
+      cpz.err='The coach is taking far longer than usual. Try again in a few minutes; if it finishes meanwhile, opening the draft picks it up.';
+    } else if(!cpzTake(r)) undo();
+    cpz.busy=false; cpz.wait=null; render();
+  }).catch(()=>{ if(cpz&&cpz.wait===job) setTimeout(()=>cpzPoll(job,t0,undo),CPZ_POLL*2) });
+}
 function cpzAsk(said){
   if(!cpz||cpz.busy) return false;
   // What was said goes into the talk only once the coach has answered it, so a retry
-  // after a dropped connection does not send it twice.
+  // does not send it twice.
   const talk0=cpz.talk.length;
   if(said) cpz.talk.push({who:'you',text:said});
   const undo=()=>{ if(cpz) cpz.talk.length=Math.min(cpz.talk.length,talk0) };
-  cpz.busy=true; cpz.err=''; render();
-  const t0=Date.now();
-  api('POST','/coach/plan',cpzBody()).then(r=>{
+  const job=cpzJob(), t0=Date.now();
+  cpz.busy=true; cpz.err=''; cpz.wait=null; cpz.sent=t0; render();
+  api('POST','/coach/plan',Object.assign(cpzBody(),{job})).then(r=>{
     if(!cpz) return;
     cpz.busy=false;
-    if(!r||r.error){ undo(); cpz.err=(r&&r.error)||'The coach did not answer. Try again.'; render(); return }
-    if(r.used!=null) coach.used=r.used;
-    cpz.msg=r.message||''; cpz.cites=r.cites||[];
-    if(r.message) cpz.talk.push({who:'coach',text:r.message});
-    if(r.mode==='ask'){ cpz.q=r.questions||[]; cpz.ans={}; cpz.step='ask'; cpz.talk.push({who:'coach',text:cpz.q.map(x=>x.q).join(' ')}) }
-    else if(r.mode==='book'){ cpz.book=r.book; cpz.step='book' }
-    else if(r.mode==='plan'){
-      const errs=cpCheck(r.plan);
-      if(errs.length){ undo(); cpz.err='The coach wrote something the app cannot run: '+errs[0]+' Try again.'; render(); return }
-      cpz.draft=r.plan; cpz.q=[]; cpz.book=''; cpz.step='draft'; cpz.wk=1;
-    }
-    cpzKeep(); render(); window.scrollTo(0,0);
-  }).catch(e=>{ undo(); if(cpz){ cpz.busy=false; const s=Math.round((Date.now()-t0)/1000);
-    // Say what went wrong and when, so a failure can be told apart from the next one.
-    cpz.err=e&&e.status===429?'The coach has reached this month’s cap.'
-      :e&&e.status?`The server answered with an error (HTTP ${e.status}) after ${s} s. Try again.`
-      :`The connection dropped after ${s} s, before the coach finished. Try again; your answers are kept.` } render() });
+    if(!cpzTake(r||{error:'The coach did not answer. Try again.'})) undo();
+    render();
+  }).catch(e=>{
+    if(!cpz) return;
+    if(e&&e.status){ undo(); cpz.busy=false;
+      cpz.err=e.status===429?'The coach has reached this month’s cap.':`The server answered with an error (HTTP ${e.status}) after ${Math.round((Date.now()-t0)/1000)} s. Try again.`;
+      render(); return }
+    // The connection dropped; the coach is still writing. Wait for it.
+    cpz.wait=job; render(); setTimeout(()=>cpzPoll(job,t0,undo),CPZ_POLL);
+  });
   return true;
 }
-
+// Opening a draft after the app was closed mid-plan: collect what the coach finished.
+function cpzRecover(){
+  if(!cpz||cpz.busy) return false;
+  const since=(cpzSaved()||{}).ts||Date.now()-30*60000;
+  api('GET','/coach/plan/latest?since='+since).then(r=>{ if(cpz&&r&&!r.pending&&!r.error&&cpzTake(r)) render() }).catch(()=>{});
+  return true;
+}
 function cpzView(){
   const c=cpz, head=`<div class="row between" style="padding:0 2px"><h3>Coach-built plan</h3><button class="btn ghost sm" data-act="cpzclose">Close</button></div>`;
-  const busy=c.busy?`<div class="banner info"><div class="small"><b>The coach is working on it.</b> It reads the books and MTI's plans first, so a full plan can take a few minutes. You can leave this screen; it carries on.</div></div>`:'';
+  const busy=c.busy?`<div class="banner info"><div class="small"><b>The coach is working on it${c.wait?', and the app is waiting for it to finish':''}.</b> It reads the books and MTI's plans first, so a full plan can take a few minutes. You can leave this screen; it carries on.</div></div>`:'';
   const err=c.err?`<div class="banner warn"><div class="small">${esc(c.err)}</div></div>`:'';
   const said=c.msg?`<div class="card"><div class="small muted">Coach</div><p style="margin:0">${esc(c.msg)}</p></div>`:'';
   if(c.step==='goal') return head+`<h2 class="chz-q">What are you training for?</h2>

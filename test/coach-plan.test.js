@@ -205,22 +205,27 @@ test("Today shows the coach's message for the day, and Got it puts it away until
   } finally { globalThis.fetch = orig }
 });
 
-// 2026-12-07, on the phone: the plan step failed with "That did not go through". A retry
-// must not send the answers twice, and the message says what happened.
-test("a dropped plan request says so, and a retry sends the answers once", async () => {
+// 2026-12-07, on the phone: the plan request is cut at about two minutes whatever is sent
+// down it (3.112, then 3.113 at 115 s), while the coach carried on and finished. A dropped
+// connection is now waiting: the page asks for the answer by the id it sent.
+test("a dropped plan request waits for the coach and collects the plan by its id", async () => {
   const x = app(); x.plan.coachPlan = null; x.plan.coachDaily = false; x.bump(); onChoose(x);
-  const sent = [], orig = globalThis.fetch;
-  let fail = true;
-  globalThis.fetch = async (url, init) => { sent.push(JSON.parse(init.body));
-    if (fail) throw new TypeError("Load failed");
-    return { ok: true, status: 200, type: "basic", json: async () => ({ mode: "plan", message: "Here.", plan: sample(2) }) } };
+  const calls = [], orig = globalThis.fetch, origT = globalThis.setTimeout;
+  let gets = 0;
+  globalThis.setTimeout = (f) => origT(f, 0);
+  globalThis.fetch = async (url, init) => { calls.push({ url: String(url), method: init.method, body: init.body ? JSON.parse(init.body) : null });
+    if (init.method === "POST") throw new TypeError("Load failed");
+    gets++;
+    const r = gets < 2 ? { pending: true } : { mode: "plan", message: "Here.", plan: sample(2) };
+    return { ok: true, status: 200, type: "basic", json: async () => r } };
   try {
     x.cpzOpen(); x.cpz.aim = "Selection."; x.cpz.q = [{ q: "Days?", options: ["4"] }]; x.cpz.step = "ask";
-    x.cpzAsk("Days? 4"); await later();
-    a.match(x.cpz.err, /The connection dropped after \d+ s, before the coach finished/);
-    a.equal(x.cpz.talk.length, 0, "not kept as said");
-    fail = false; x.cpzAsk("Days? 4"); await later();
-    a.deepEqual(sent[1].talk.map((t) => t.text), ["Days? 4"], "sent once");
-    a.equal(x.cpz.step, "draft");
-  } finally { globalThis.fetch = orig }
+    x.cpzAsk("Days? 4");
+    for (let i = 0; i < 20 && x.cpz.step !== "draft"; i++) await new Promise((r) => origT(r, 1));
+    const job = calls[0].body.job;
+    a.match(job, /^[0-9a-f-]{36}$/, "the request is named");
+    a.ok(calls.filter((c) => c.method === "GET").every((c) => c.url === "/api/coach/plan/" + job), "and collected by that name");
+    a.equal(x.cpz.step, "draft"); a.equal(x.cpz.err, "", "no error shown");
+    a.deepEqual(x.cpz.talk.map((t) => t.who), ["you", "coach"], "what was said is kept once it is answered");
+  } finally { globalThis.fetch = orig; globalThis.setTimeout = origT }
 });

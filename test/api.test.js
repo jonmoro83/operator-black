@@ -432,6 +432,10 @@ function fakeDB() {
       if (!dailies.some((r) => r.user === a[0] && r.day === a[1])) dailies.push({ user: a[0], day: a[1], created_at: a[2], text: a[3], model: a[4], tokens_in: a[5], tokens_out: a[6] });
       return [];
     }
+    if (/^SELECT ok, result FROM coach_fill WHERE id = \?1 AND user = \?2$/.test(q))
+      return fills.filter((r) => r.id === a[0] && r.user === a[1]).map((r) => ({ ok: r.ok, result: r.result }));
+    if (/^SELECT ok, result FROM coach_fill WHERE user = \?1 AND aim LIKE 'plan:%' AND at > \?2 ORDER BY at DESC LIMIT 1$/.test(q))
+      return fills.filter((r) => r.user === a[0] && r.aim.startsWith("plan:") && r.at > a[1]).sort((x, y) => y.at - x.at).slice(0, 1).map((r) => ({ ok: r.ok, result: r.result }));
     if (/^INSERT INTO coach_fill/.test(q)) {
       fills.push({ id: a[0], user: a[1], at: a[2], aim: a[3], result: a[4], model: a[5], tokens_in: a[6], tokens_out: a[7], ok: a[8] });
       return [];
@@ -2473,6 +2477,19 @@ test("the plan coach writes a plan in the app's terms, checked, and repairs it o
     // held the keep-alive spaces back until the phone gave up.
     a.match(res.headers.get("content-type"), /^text\/event-stream/);
     a.match(res.headers.get("cache-control"), /no-transform/);
+    // Collected by the id the page sent, when the phone's connection dropped (3.114).
+    const job = "0b6f3c1e-2d4a-4c8e-9f10-1234567890ab";
+    globalThis.fetch = fakeAnthropicSeq([cpReply(good)]);
+    const r2 = await call2(env, "coach/plan", { method: "POST", body: cpBody({ job }) }, tok);
+    await r2.text();
+    const got = await (await call2(env, "coach/plan/" + job, {}, tok)).json();
+    a.equal(got.mode, "plan"); a.equal(got.plan.name, "Ranger prep");
+    const none = await (await call2(env, "coach/plan/0b6f3c1e-2d4a-4c8e-9f10-000000000000", {}, tok)).json();
+    a.equal(none.pending, true, "not finished, or not there");
+    const latest = await (await call2(env, "coach/plan/latest?since=0", {}, tok)).json();
+    a.equal(latest.plan.name, "Ranger prep");
+    const other = await mint(k.a, { email: "someone@example.com" });
+    a.equal((await (await call2(env, "coach/plan/" + job, {}, other)).json()).pending, true, "someone else's plan is not yours to collect");
   } finally { globalThis.fetch = orig }
 });
 

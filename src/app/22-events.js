@@ -574,7 +574,7 @@ document.getElementById('main').addEventListener('click',e=>{
   if(a==='unskip'){replan('Week restored',p=>{delete p.skips[b.dataset.rule]});return}
   if(a==='more'){planShow+=26;render();return}
   // The coach building a plan, on Choose (21g-coach-plan-ui.js).
-  if(a==='cpzopen'){cpzOpen();render();window.scrollTo(0,0);return}
+  if(a==='cpzopen'){cpzOpen();cpzRecover();render();window.scrollTo(0,0);return}
   if(a==='cpzclose'){cpz=null;render();return}
   if(a==='cpzforget'){cpzForget();render();return}
   if(a==='cpzstep'){cpz.step=b.dataset.v;cpz.err='';render();window.scrollTo(0,0);return}

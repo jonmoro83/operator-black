@@ -6,6 +6,10 @@
 // package.json's version has to match the top entry (a test enforces it, and the deploy
 // tag carries it), so the two move together.
 const RELEASES=[
+  {v:'3.114',date:'2026-12-07',title:"Coach plans arrive however long they take",items:[
+    "Fixed: on a phone the connection to the coach is cut after about two minutes, and a full plan can take longer, so drafting a plan still failed. The coach was finishing anyway. Now, if the connection drops, the app waits and collects the plan as soon as it's done.",
+    "If you closed the app while the coach was writing, opening your draft picks up anything it finished in the last half hour.",
+  ]},
   {v:'3.113',date:'2026-12-07',title:"Coach plans finish on the phone",items:[
     "Fixed: asking the coach to draft a plan could fail on a phone with \u201cThat did not go through\u201d while it was still writing. The connection is now kept open the whole time.",
     "If a connection does drop, the message says so and how long it waited, and trying again sends your answers once. An answer you typed yourself stays in its box.",

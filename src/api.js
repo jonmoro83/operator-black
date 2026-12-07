@@ -117,6 +117,7 @@ async function serve(request, env) {
   if (route === "coach/fill" && request.method === "POST") return fillChooser(request, env, user);
   if (route === "coach/sessions" && request.method === "POST") return suggestSessions(request, env, user);
   if (route === "coach/plan" && request.method === "POST") return coachPlanCall(request, env, user);
+  if (route.startsWith("coach/plan/") && request.method === "GET") return coachPlanGet(env, user, route.slice(11), new URL(request.url));
   if (route === "coach/daily" && request.method === "POST") return coachDaily(request, env, user);
   if (route === "coach" && request.method === "GET") {
     const h = await coachHistory(env, user, 30);
@@ -1569,7 +1570,9 @@ async function coachPlanCall(request, env, user) {
     `<books>\n${books.map((b) => `${b.k} | ${b.name}${b.about ? " | " + b.about : ""}`).join("\n") || "(none)"}\n</books>\n\n` +
     `<library>${(lib.hits || []).map(passageOf).join("\n") || "(nothing in the books matched)"}</library>\n<articles>${(art.hits || []).map(passageOf).join("\n") || "(nothing from MTI matched)"}</articles>`;
 
-  const id = crypto.randomUUID();
+  // The page names the request, so it can collect the answer if its connection drops
+  // before the coach has finished (see coachPlanGet).
+  const id = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(String(body.job || "")) ? String(body.job) : crypto.randomUUID();
   const usage = { input_tokens: 0, output_tokens: 0 };
   const log = (okv, result, model) => env.DB.prepare(
     `INSERT INTO coach_fill (id, user, at, aim, result, model, tokens_in, tokens_out, ok)
@@ -1647,6 +1650,23 @@ async function coachPlanCall(request, env, user) {
     await w.close().catch(() => {});
   })();
   return new Response(readable, { status: 200, headers: { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store, no-transform", "x-accel-buffering": "no" } });
+}
+
+/* Collecting a plan whose connection dropped (2026-12-07, 3.114). On the phone the
+   request is cut at about two minutes whatever is sent down it, and a full plan takes
+   longer; the Worker carries on and logs the answer in coach_fill. The page asks here by
+   the id it sent, or for "latest" since a time (a draft opened after the app was closed). */
+async function coachPlanGet(env, user, key, url) {
+  let row;
+  if (key === "latest") {
+    const since = Math.max(+url.searchParams.get("since") || 0, Date.now() - 3600000);
+    row = await env.DB.prepare("SELECT ok, result FROM coach_fill WHERE user = ?1 AND aim LIKE 'plan:%' AND at > ?2 ORDER BY at DESC LIMIT 1").bind(user, since).first();
+  } else if (/^[0-9a-f-]{36}$/.test(key)) {
+    row = await env.DB.prepare("SELECT ok, result FROM coach_fill WHERE id = ?1 AND user = ?2").bind(key, user).first();
+  } else return json({ error: "No such plan." }, 404);
+  if (!row) return json({ pending: true }, 200, { "cache-control": "no-store" });
+  if (!row.ok) return json({ error: "The coach could not finish that plan. Try again." }, 200, { "cache-control": "no-store" });
+  return json(safeParse(row.result) || { error: "That plan could not be read. Try again." }, 200, { "cache-control": "no-store" });
 }
 
 function logCoach(env, x) {
