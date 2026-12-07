@@ -1364,6 +1364,12 @@ test("the coach is handed the app's Guide, cached, and the books as a tool it ca
     const lib = body.tools.find((t) => t.name === "search_library");
     a.equal(lib.strict, true);
     a.deepEqual(lib.input_schema.required, ["query"]);
+    // Asked 2026-12-07: "Please ingest this book and make the information available to the
+    // coach." Westside is a book in the library, but a powerlifting one: Tactical Barbell
+    // still runs the person's program and wins where the two disagree.
+    a.match(lib.description, /wsbb, Louie Simmons's Westside Barbell Book of Methods/);
+    a.match(body.system[0].text, /1a\. WESTSIDE\..*doc wsbb/);
+    a.match(body.system[0].text, /follow Tactical Barbell and say that Westside differs/);
     a.ok(!body.tool_choice, "the model decides whether to search");
   } finally { globalThis.fetch = orig }
 });

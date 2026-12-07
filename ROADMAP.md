@@ -1,7 +1,7 @@
 # Roadmap
 
 What's built, what's open, and what might come next for the Operator + Black app.
-Update it as things ship. Last updated 2026-11-21.
+Update it as things ship. Last updated 2026-12-07.
 
 This file is the working record, written for whoever is building. The user-facing
 summary of each release lives in `public/releases.js` and shows up in the app under
@@ -46,6 +46,17 @@ check of 2026-10-02, the plyo PDF, interval alert lateness, and alerts with the 
 
 ## Next up
 
+- **Westside in the coach's library (asked 2026-12-07: "Please ingest this book and make the
+  information available to the coach").** Shipped in 3.111. Louie Simmons, *The Westside
+  Barbell Book of Methods*, doc `wsbb`, short "Westside": `tools/pdftext_cmap.py` reads it
+  cleanly (a calibre PDF with a /ToUnicode map), 366 of 396 pages with text, 349 chunks,
+  572K chars. The copy carries an "OceanofPDF.com" footer on every page, stripped before
+  `tools/library.py`. It shares the books' search (not walled off like `mti`, which is 13x
+  the books; this is about 0.6x). The coach brief adds 1a. WESTSIDE: a powerlifting
+  system, used for weak points, special exercises, speed work and accessories, never to
+  lift its percentages or meet peaking into a TB plan; where it and TB disagree, TB wins
+  and the coach says so. Library only: no program, template or chooser path is built
+  from it.
 - **Heavier sets on test day (asked 2026-11-18: "add extra sets at a heavier weight during
   test weeks if they feel they can safely go up in weight when testing a 1RM").** Shipped
   in 3.109: `test.<lift>.more` [{target, w, r}] after the test set; `testBest` picks the

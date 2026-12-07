@@ -6,6 +6,10 @@
 // package.json's version has to match the top entry (a test enforces it, and the deploy
 // tag carries it), so the two move together.
 const RELEASES=[
+  {v:'3.111',date:'2026-12-07',title:"The coach reads Westside",items:[
+    "Louie Simmons's Westside Barbell Book of Methods is now in the coach's library, next to the four Tactical Barbell books. Ask it why a lift stalls, what a special exercise is for, or how box squats, speed work, bands and chains work, and it answers from the book with the page.",
+    "Westside is a powerlifting system, so the coach uses it for ideas and explanations, not to rewrite your program. Where it and Tactical Barbell disagree about your training, it goes with Tactical Barbell and tells you Westside says otherwise.",
+  ]},
   {v:'3.110',date:'2026-11-21',title:"Heavier sets reach next cycle",items:[
     "A heavier set logged after you've fed results forward now moves next cycle's max too, so Status and the weights you train on show your best attempt, not the first one.",
     "The same goes for changing a result's weight or reps afterwards. A max you typed in yourself stays as you set it.",
