@@ -46,6 +46,13 @@ check of 2026-10-02, the plyo PDF, interval alert lateness, and alerts with the 
 
 ## Next up
 
+- **MTI member plans loaded (3.116, 2026-12-07).** The download finished at 13:21: 614
+  plans, 4,088 weeks, no errors. Chrome blocked the automatic save, so the user saved it by
+  hand. `tools/mtiplans.py library/mti-plans.json` made 8,777 chunks (16M chars), and
+  `wrangler d1 execute --remote --file=library/mtip.sql` loaded them. Checked with a live
+  search: "ruck" + "selection" returns Ruck Based Selection Training Plan V7, weeks 3 and 4.
+  The coach brief (1c) and `search_articles` already covered doc `mtip`, so no code changed.
+  The JSON and SQL stay in the git-ignored `library/`.
 - **Steve House in the coach's library (asked 2026-12-07: "train the coach with the
   knowledge of these books too").** Shipped in 3.115. Three books, extracted with
   `tools/pdftext_cmap.py`, "OceanofPDF.com" footers stripped, then `tools/library.py`:

@@ -6,6 +6,10 @@
 // package.json's version has to match the top entry (a test enforces it, and the deploy
 // tag carries it), so the two move together.
 const RELEASES=[
+  {v:'3.116',date:'2026-12-07',title:"The coach knows every MTI plan",items:[
+    "All 614 plans on Mountain Tactical Institute's member site are now in the coach's library, with every week's days as written: the Operator Sessions, the Greek Hero, Pirate and Virtue series, selection, school and fitness-test plans, and run, ruck, strength and mountain plans.",
+    "Ask the coach about one, or how a plan trains for an event, and it answers from the plan itself, naming the plan and week. A coach-built plan can use one as its template.",
+  ]},
   {v:'3.115',date:'2026-12-07',title:"The coach reads Steve House",items:[
     "Three books by the alpinist Steve House are now in the coach's library: Training for the New Alpinism, Training for the Uphill Athlete and Beyond the Mountain. Ask about building an aerobic base, the aerobic threshold, training zones, muscular endurance, or training for a climb, a mountain race or a ski tour, and it answers from the books with the page.",
     "Tactical Barbell still decides your program. Where House's training books differ from it, the coach says so rather than quietly switching.",
