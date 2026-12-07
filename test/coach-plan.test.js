@@ -431,3 +431,20 @@ test("This plan on a day of a lined-up plan changes the plan lined up", () => {
   a.ok(x.cpSwapTap("squat", "plan", day));
   a.equal(x.withFuture(day, () => x.cpSwapScope("squat", day)), "plan");
 });
+
+// Reported 2026-12-07: a revised coach plan, made active, went in ahead of the first one,
+// which stayed lined up after it. An earlier coach plan is now replaced unless kept.
+test("making a coach plan active replaces an earlier coach plan lined up, unless both are wanted", () => {
+  let x = activeDraft("2026-11-04");
+  const old = sample(2); old.name = "First draft";
+  x.plan.nextPrograms = [{ coach: old, cpMaxWay: {}, start: "2026-11-16" }, { stempl: "operator", cproto: "black" }]; x.bump();
+  const h = x.cpzView();
+  a.match(h, /Your earlier coach-built plan, First draft, is lined up\./); a.match(h, /Replace it with this one/);
+  a.match(h, /Lined up after it: Operator/, "the book program is asked about on its own");
+  x.cpz.when = "next"; a.ok(x.cpzGo());
+  a.deepEqual(x.plan.nextPrograms.map((q) => (q.coach ? q.coach.name : q.stempl)), ["Ruck Selection Prep", "operator"]);
+  x = activeDraft("2026-11-04");
+  x.plan.nextPrograms = [{ coach: old, cpMaxWay: {}, start: "2026-11-16" }]; x.bump();
+  x.cpz.when = "next"; x.cpz.keepCp = true; a.ok(x.cpzGo());
+  a.deepEqual(x.plan.nextPrograms.map((q) => q.coach.name), ["Ruck Selection Prep", "First draft"]);
+});

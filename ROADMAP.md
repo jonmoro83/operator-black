@@ -46,6 +46,12 @@ check of 2026-10-02, the plyo PDF, interval alert lateness, and alerts with the 
 
 ## Next up
 
+- **Two coach plans lined up (reported 2026-12-07).** Fixed in 3.125. Jon revised his plan and
+  made the no-jump version active with "Keep them after this plan", so the first version
+  stayed queued behind it. Making a coach plan active now replaces any earlier coach plan
+  in the queue unless "Run both" is chosen (`cpz.keepCp`); book programs keep their own
+  keep-or-clear choice. Jon's existing second plan is removed in the app (Setup, Programs,
+  Your year, Remove), not from the server, so the phone's copy is not overwritten.
 - **"Every Fri" and "Whole plan" reverted the day (reported 2026-12-07, on 3.123).** Fixed in
   3.124. Jon's plan is lined up for 12-14, so its days are drawn inside `withFuture` (a
   preview plan); the `cpswap` handler ran outside it and wrote to the running plan, which

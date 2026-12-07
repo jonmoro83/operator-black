@@ -6,6 +6,10 @@
 // package.json's version has to match the top entry (a test enforces it, and the deploy
 // tag carries it), so the two move together.
 const RELEASES=[
+  {v:'3.125',date:'2026-12-07',title:"A new coach plan replaces the old one",items:[
+    "When you make a coach-built plan active and an earlier one is already lined up, the new plan now replaces it unless you choose Run both. Before, the earlier plan stayed lined up and ran after the new one.",
+    "Book and MTI programs lined up after it are still yours to keep or clear, as before.",
+  ]},
   {v:'3.124',date:'2026-12-07',title:"Swapping a lift in a plan that has not started",items:[
     "Fixed: on a coach-built plan lined up to start later, choosing Every Friday or Whole plan on the lift card put the day back to the main lift. The change was going to the program running now instead of the plan lined up. It now goes into the lined-up plan, and the day keeps the variant you picked.",
   ]},

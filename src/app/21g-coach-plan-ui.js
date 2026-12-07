@@ -170,7 +170,8 @@ function cpzWhen(){
   return {k,st,thisMon,nextMon,end};
 }
 function cpzWhenCard(){
-  const c=cpz, w=cpzWhen(), cur=esc(progName()), q=yrItems();
+  const c=cpz, w=cpzWhen(), cur=esc(progName());
+  let q=yrItems();
   const opt=(k,label,sub)=>`<button class="aim" data-act="cpzwhen" data-v="${k}" aria-pressed="${w.k===k}"><span><b>${label}</b><br><span class="small muted">${sub}</span></span></button>`;
   const past=dow(realToday()), DN=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
   const behind=past===1?'Monday is':past===2?'Monday and Tuesday are':`Monday to ${DN[past-1]} are`;
@@ -184,6 +185,13 @@ function cpzWhenCard(){
   </div>`;
   if(c.when==='date') h+=`<label class="f">Start date<input type="date" id="cpz-date" data-cpzdate="1" min="${w.nextMon}" value="${esc(c.whenDate||'')}"></label>
   ${c.whenDate&&!progStartOk(c.whenDate)?`<div class="small">Pick a date from ${esc(fmtD(w.nextMon,true))} on.</div>`:w.st?`<div class="small">Starts <b>${esc(fmtD(w.st,true))}</b>. ${w.st<w.end?`${cur} runs until then, and stops there.`:w.st>w.end?`${cur} carries on until then.`:'Nothing is replaced.'}</div>`:''}`;
+  // An earlier coach-built plan lined up is replaced unless they say otherwise: two coach
+  // plans in a row is almost never meant (reported 2026-12-07: the revised plan went in
+  // ahead of the first one, which stayed lined up after it).
+  const olds=q.filter(x=>x.coach);
+  if(olds.length) h+=`<div class="stack" style="gap:6px;margin-top:6px"><b class="small">${olds.length===1?`Your earlier coach-built plan, ${esc(olds[0].coach.name||'unnamed')}, is lined up.`:`${olds.length} earlier coach-built plans are lined up.`}</b>
+    <div class="seg wide"><button class="segb${c.keepCp?'':' on'}" data-act="cpzkeepcp" data-v="0" aria-pressed="${!c.keepCp}">Replace it with this one</button><button class="segb${c.keepCp?' on':''}" data-act="cpzkeepcp" data-v="1" aria-pressed="${!!c.keepCp}">Run both</button></div></div>`;
+  q=q.filter(x=>!x.coach);
   if(q.length){
     const keep=c.keepQ!==false;
     h+=`<div class="stack" style="gap:6px;margin-top:6px"><b class="small">Lined up after it: ${esc(q.map(x=>x.off?'a week off':pickName(x)).join(', '))}</b>
@@ -203,7 +211,7 @@ function cpzGo(){
   const w=cpzWhen();
   if(!w.k){ c.err='Choose when it starts.'; render(); return false }
   if(!w.st){ c.err=`Pick a start date from ${fmtD(w.nextMon,true)} on.`; render(); return false }
-  const pk=cpzPick(), rest=(c.keepQ!==false?yrItems():[]).map(x=>{ const y=Object.assign({},x); delete y.start; return y });
+  const pk=cpzPick(), rest=yrItems().filter(x=>x.coach?!!c.keepCp:c.keepQ!==false).map(x=>{ const y=Object.assign({},x); delete y.start; return y });
   const goals=chz&&chz.ctx!=='reason'?Object.assign({},chz.a):null;
   if(goals) mutatePlan(p=>{ p.programGoals=Object.assign({},p.programGoals,{chooser:goals}) });
   if(w.k==='now'){
