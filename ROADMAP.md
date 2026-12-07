@@ -46,6 +46,18 @@ check of 2026-10-02, the plyo PDF, interval alert lateness, and alerts with the 
 
 ## Next up
 
+- **Steve House in the coach's library (asked 2026-12-07: "train the coach with the
+  knowledge of these books too").** Shipped in 3.115. Three books, extracted with
+  `tools/pdftext_cmap.py`, "OceanofPDF.com" footers stripped, then `tools/library.py`:
+  *Training for the New Alpinism* (House and Johnston), doc `tna`, 560 pages with text,
+  547 chunks, 857K chars; *Training for the Uphill Athlete* (House, Johnston, Jornet), doc
+  `uha`, 450 pages, 410 chunks, 586K; *Beyond the Mountain*, doc `btm`, 291 pages, 265
+  chunks, 477K. All in the books' search. Coach brief 1a2: the two training books for
+  mountain and endurance goals and the aerobic base, TB still decides the program and
+  the coach says where House differs; the memoir is perspective, never a prescription.
+  The plan builder lists the training books as sources; the daily message adds a
+  climbing search so the memoir can turn up. The PDF left in the project root was moved
+  into `library/` (git-ignored). Pages are the PDF's, as with Westside.
 - **Coach plans still dropped at 115 s (reported 2026-12-07, on 3.113).** Fixed in 3.114.
   The live log showed the coach had finished every plan (12:53, 12:54, 12:59, 13-24k
   output tokens): the phone's request is cut at about two minutes whatever is sent down

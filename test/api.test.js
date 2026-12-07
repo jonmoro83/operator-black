@@ -1383,6 +1383,12 @@ test("the coach is handed the app's Guide, cached, and the books as a tool it ca
     // still runs the person's program and wins where the two disagree.
     a.match(lib.description, /wsbb, Louie Simmons's Westside Barbell Book of Methods/);
     a.match(body.system[0].text, /1a\. WESTSIDE\..*doc wsbb/);
+    // Steve House's two books (asked 2026-12-07): the training book informs, Tactical
+    // Barbell still decides; the memoir is perspective, never a prescription.
+    a.match(lib.description, /uha Training for the Uphill Athlete/); a.match(lib.description, /btm Beyond the Mountain/);
+    a.match(lib.description, /tna Training for the New Alpinism/);
+    a.match(body.system[0].text, /doc tna .*doc uha .*follow Tactical Barbell and say that House's book differs/);
+    a.match(body.system[0].text, /doc btm .*never as a prescription/);
     a.match(body.system[0].text, /follow Tactical Barbell and say that Westside differs/);
     a.ok(!body.tool_choice, "the model decides whether to search");
   } finally { globalThis.fetch = orig }

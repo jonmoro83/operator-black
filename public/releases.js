@@ -6,6 +6,12 @@
 // package.json's version has to match the top entry (a test enforces it, and the deploy
 // tag carries it), so the two move together.
 const RELEASES=[
+  {v:'3.115',date:'2026-12-07',title:"The coach reads Steve House",items:[
+    "Three books by the alpinist Steve House are now in the coach's library: Training for the New Alpinism, Training for the Uphill Athlete and Beyond the Mountain. Ask about building an aerobic base, the aerobic threshold, the heart-rate drift test, muscular endurance, or training for a climb, a mountain race or a ski tour, and it answers from the books with the page.",
+    "Tactical Barbell still decides your program. Where House's training books differ from it, the coach says so rather than quietly switching.",
+    "Beyond the Mountain is House's climbing memoir, so the coach uses it for perspective, not prescriptions, and it can turn up in your daily message.",
+    "A coach-built plan can draw on the two training books for mountain and endurance goals.",
+  ]},
   {v:'3.114',date:'2026-12-07',title:"Coach plans arrive however long they take",items:[
     "Fixed: on a phone the connection to the coach is cut after about two minutes, and a full plan can take longer, so drafting a plan still failed. The coach was finishing anyway. Now, if the connection drops, the app waits and collects the plan as soon as it's done.",
     "If you closed the app while the coach was writing, opening your draft picks up anything it finished in the last half hour.",

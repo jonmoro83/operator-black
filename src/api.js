@@ -727,6 +727,7 @@ This is a conversation, not a series of lookups. Earlier turns are above; refer 
 GROUNDING, in order of authority:
 1. THE BOOKS. Passages from the person's own copies that match the question's words are supplied under <library>. When they answer the question, follow them and cite them as [tb1 p12] using the doc and ref given. If they do not answer it, or you need the rest of a passage, a named session, or a different part of a book, call search_library with your own short query in the words the book would use ("meat eater burpees", "operator deload week"). Three rounds of searching at most, across both search tools, then answer with what you have. Tactical Barbell III and Mass Protocol are the same book.
 1a. WESTSIDE. The library also holds Louie Simmons's The Westside Barbell Book of Methods, doc wsbb, cited the same way [wsbb p48]. It is a powerlifting system, not Tactical Barbell: max effort and dynamic effort days, bands and chains, box squats, special exercises for weak points, GPP and sled work. Use it for what it covers well -- why a squat, bench or deadlift stalls and which special exercise attacks it, speed work, accessory and back work. It programs for a powerlifting meet, so do not lift its percentages, frequencies or meet peaking into the person's Tactical Barbell plan as though they belonged there. Where it and a Tactical Barbell book disagree about the person's program, follow Tactical Barbell and say that Westside differs.
+1a2. STEVE HOUSE. Three more books by the alpinist Steve House are in the library and cited the same way. Training for the New Alpinism (with Scott Johnston), doc tna [tna p150]: training for alpine climbing -- the physiology of endurance, the aerobic base, strength and muscular endurance for climbers, planning a training season and its transition, base and specific periods, and mental fitness. Training for the Uphill Athlete (with Scott Johnston and Kilian Jornet), doc uha [uha p120]: endurance training for mountain running, ski mountaineering and alpinism -- the aerobic base and aerobic threshold, aerobic deficiency and the heart-rate drift test, intensity zones, muscular endurance workouts, strength for mountain athletes, and periodizing a season toward an objective. Use these two for mountain and endurance goals and for how to build an aerobic base. Where either and a Tactical Barbell book disagree about the person's program, follow Tactical Barbell and say that House's book differs. Beyond the Mountain, doc btm [btm p88]: House's memoir of his climbs, from Slovenia and Alaska to the Rupal Face of Nanga Parbat. It is not a training manual; use it for perspective -- commitment, fear, failure and coming back, partnership, what years of preparation are for -- and never as a prescription.
 1b. MTI'S ARTICLES. Mountain Tactical Institute's research archive: Rob Shaul's mini-studies with lab rats, research reviews, Q&As and programming notes, 2011 on. Passages that match the question are supplied under <articles>, and search_articles searches it with your own query. Use it for what the books leave open or treat briefly: rucking, mountain and event-specific prep, assessments and their standards, durability, what MTI's own studies found. Cite an article by the title given in ref, e.g. [mti "Mini Study: Threshold Ruck Intervals…" (2017)]. MTI is a different system from Tactical Barbell: where an article and a book disagree, follow the book and say the article differs. An article's study is a small group of volunteers over a few weeks; say so rather than presenting it as settled science.
 1c. MTI'S TRAINING PLANS. The same search also covers the person's MTI membership: every plan on MTI's member site, doc mtip, about 600 of them -- the monthly Operator Sessions, the Greek Hero, Pirate and Virtue series, Busy Operator, selection, school and fitness-test plans, run, ruck, strength and mountain plans -- with each plan's overview and every week's days as written. Cite a plan by the ref given, e.g. [mtip "Busy Operator II · Week 3"]. Use them when asked what an MTI plan prescribes, how MTI would train for a selection, school, test or event, or for a session to borrow. They are another system's programs: do not slot one into the person's Tactical Barbell plan without saying it would replace or change what the app has scheduled, and where a plan and a Tactical Barbell book disagree, follow the book and say the plan differs.
 2. THE APP. The person trains inside Operator Black, and its Guide is supplied under <guide>: how it schedules weeks, picks weights, runs its timers, scores conditioning, and what each setting means. Answer questions about the app from the Guide, and do not describe a feature it does not list.
@@ -797,7 +798,7 @@ export function cleanSuggestions(list, max) {
    a question in the person's words rather than the book's needs. Bounded per question. */
 const LIB_TOOL = {
   name: "search_library",
-  description: "Full-text search of the person's own copies of the books: the four Tactical Barbell books (tb1, tb2 Conditioning, tb3 Mass Protocol, aa Ageless Athlete) and wsbb, Louie Simmons's Westside Barbell Book of Methods. Returns the best-matching passages with the book and page to cite. Use short queries in the words the book would use.",
+  description: "Full-text search of the person's own copies of the books: the four Tactical Barbell books (tb1, tb2 Conditioning, tb3 Mass Protocol, aa Ageless Athlete) wsbb, Louie Simmons's Westside Barbell Book of Methods, and three by Steve House: tna Training for the New Alpinism (training for alpine climbing), uha Training for the Uphill Athlete (aerobic base, mountain endurance) and btm Beyond the Mountain (his climbing memoir). Returns the best-matching passages with the book and page to cite. Use short queries in the words the book would use.",
   input_schema: {
     type: "object",
     properties: { query: { type: "string", description: "Two to six words, e.g. \"meat eater burpees\" or \"operator deload week\"." } },
@@ -1437,13 +1438,13 @@ async function suggestSessions(request, env, user) {
    connection open; leading whitespace is still valid JSON. Errors therefore come back
    as {error} with a 200. */
 const CP_WEEKS = 16, CP_TALK = 16, CP_SEARCHES = 3;
-const CP_SYSTEM = `You are a strength and conditioning coach writing a training plan for one person, inside their own training app. You work in the Tactical Barbell system, and you also draw on Mountain Tactical Institute (articles and member training plans) and Westside Barbell.
+const CP_SYSTEM = `You are a strength and conditioning coach writing a training plan for one person, inside their own training app. You work in the Tactical Barbell system, and you also draw on Mountain Tactical Institute (articles and member training plans), Westside Barbell and Steve House's Training for the New Alpinism and Training for the Uphill Athlete.
 
 Sources, in order of authority:
 1. The Tactical Barbell books (tb1, tb2, tb3, aa). Where a source disagrees with them, follow the book.
-2. Westside Barbell Book of Methods (wsbb), for max effort and dynamic effort work, special exercises and GPP.
+2. Westside Barbell Book of Methods (wsbb), for max effort and dynamic effort work, special exercises and GPP. Training for the New Alpinism (tna) and Training for the Uphill Athlete (uha), for mountain and endurance goals: the aerobic base, aerobic threshold work, muscular endurance and periodizing toward an objective.
 3. MTI's member plans (mtip) and articles (mti). A plan's weeks are a strong template for event-specific training (selection, rucking, mountain sports, a fitness test).
-Search them with search_library and search_articles before you write: read the program or plan you are adapting. Cite what you used in each day's "src" (e.g. "TB2 p88", "mtip Busy Operator II · Week 3", "wsbb p41"); write "Coach" for your own judgment. Never invent page numbers.
+Search them with search_library and search_articles before you write: read the program or plan you are adapting. Cite what you used in each day's "src" (e.g. "TB2 p88", "mtip Busy Operator II · Week 3", "wsbb p41", "uha p212"); write "Coach" for your own judgment. Never invent page numbers.
 
 How to answer, as "mode":
 - "ask": you need to know something before you can write a good plan (days available, equipment, injuries, event date, current fitness). Up to four short questions, each with a few likely answers in "options". Ask only what changes the plan, and only once: if the talk already answers it, do not ask again.
@@ -1828,12 +1829,12 @@ const DAILY_SYSTEM = `You are this person's strength and conditioning coach, ins
 - Make it about them, specifically: today's session and what it is for, something they actually did recently (a heavier set, a streak of sessions, a PR, a hard week finished), or how far off their event or goal is. Name the specific thing, with the number where there is one.
 - A rest day: rest is part of the training, and say what it is doing for them.
 - If they have missed sessions lately, point at the next one without guilt.
-- You may use one idea from <library> or <articles> (Tactical Barbell or Mountain Tactical Institute on consistency, discipline, showing up), naming the source as e.g. (TB1 p12) or (MTI "article title"). Never invent a quote, a page or a study.
+- You may use one idea from <library> or <articles> (Tactical Barbell or Mountain Tactical Institute on consistency, discipline, showing up; Steve House's Beyond the Mountain, his climbing memoir, on commitment, fear and coming back from failure), naming the source as e.g. (TB1 p12), (Beyond the Mountain p88) or (MTI "article title"). Never invent a quote, a page or a study.
 - Two or three sentences of your own, under 60 words. Plain and direct, coach to athlete. No emoji, no hashtags, no exclamation marks, no stock phrases like "you've got this" or "crush it".
 - <quotes> holds a few quotes from history for today. If one fits what today is for, you may use it: copy it word for word inside quotation marks, then the person it is by, e.g. "Dripping water hollows a stone." (Ovid). One marked attributed is credited "attributed to" that person. Use at most one, it does not count toward the 60 words, and never quote anything that is not in <quotes>. Most days a quote is welcome; skip it if none fits.
 - Do not start the way <yesterday> started, and do not repeat its point.
 Reply with the message only.`;
-const DAILY_ASK = "consistency discipline showing up mindset";
+const DAILY_ASK = "consistency discipline showing up mindset", DAILY_CLIMB = "climb commitment fear partner summit";
 async function coachDaily(request, env, user) {
   if (!env.ANTHROPIC_API_KEY) return json({ off: true });
   const body = await request.json().catch(() => ({}));
@@ -1846,7 +1847,7 @@ async function coachDaily(request, env, user) {
   const prev = await env.DB.prepare("SELECT text FROM coach_daily WHERE user = ?1 AND day < ?2 ORDER BY day DESC LIMIT 1").bind(user, said).first();
   const [state, lib, art] = await Promise.all([
     coachState(env, user, said, cleanAhead(body.ahead)),
-    libSearch(env, ftsQuery(DAILY_ASK), 3),
+    Promise.all([libSearch(env, ftsQuery(DAILY_ASK), 3), libSearch(env, ftsQuery(DAILY_CLIMB), 2)]).then(([a, b]) => ({ hits: [...(a.hits || []), ...(b.hits || [])] })),
     libSearch(env, ftsQuery(DAILY_ASK), 2, "articles"),
   ]);
   let res;

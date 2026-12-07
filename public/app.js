@@ -2,7 +2,7 @@
 "use strict";
 // Stamped by build.js from public/releases.js: the newest release, and the address the
 // What's new page loads the notes from. Do not edit here.
-const APP_VERSION="3.114", RELEASES_SRC="/releases.js?b=35f028e31f";
+const APP_VERSION="3.115", RELEASES_SRC="/releases.js?b=4e3fe23a1c";
 /* ---------------- program templates ----------------
 Two independent choices, which is how the books actually present it. TB II's sample weeks
 are headed "Black + Zulu", "Black + Operator", "Black + Fighter": the strength template
@@ -12530,7 +12530,7 @@ function vAdmin() {
    one-tap actions later is a change to this file, not to the contract with the
    server. */
 let coach={q:'',busy:false,err:null,last:null,turns:null,loaded:false,log:null,logOpen:false};
-const LIBNAME={tb1:'TB1',tb2:'TB2',tb3:'TB III',aa:'Ageless Athlete',mti:'MTI',guide:'Guide'};
+const LIBNAME={tb1:'TB1',tb2:'TB2',tb3:'TB III',aa:'Ageless Athlete',wsbb:'Westside',tna:'New Alpinism',uha:'Uphill Athlete',btm:'Beyond the Mountain',mti:'MTI',mtip:'MTI plan',guide:'Guide'};
 
 function coachLoad(){
   if(coach.loaded) return; coach.loaded=true;
@@ -12628,7 +12628,7 @@ function vCoach(){
   coachLoad();
   const turns=coach.turns;
   let h=`<div class="card"><div class="lift-h"><h2>Coach</h2>${coach.cap?`<span class="small muted">${coach.used||0} of ${coach.cap} this month</span>`:''}</div>
-  <p class="note" style="margin:0">It can read your plan, your last four weeks, this app\u2019s Guide, your copies of the four Tactical Barbell books and Louie Simmons\u2019s <i>Westside Barbell Book of Methods</i>, Mountain Tactical Institute\u2019s article archive and member training plans, which it searches itself, and will search the web when they do not cover something. It cannot change anything by itself. A few of its suggestions come with an Apply button, which says exactly what it will change and can be undone; the rest you act on yourself.</p>`;
+  <p class="note" style="margin:0">It can read your plan, your last four weeks, this app\u2019s Guide, your copies of the four Tactical Barbell books and Louie Simmons\u2019s <i>Westside Barbell Book of Methods</i>, Steve House\u2019s <i>Training for the New Alpinism</i>, <i>Training for the Uphill Athlete</i> and <i>Beyond the Mountain</i>, Mountain Tactical Institute\u2019s article archive and member training plans, which it searches itself, and will search the web when they do not cover something. It cannot change anything by itself. A few of its suggestions come with an Apply button, which says exactly what it will change and can be undone; the rest you act on yourself.</p>`;
   if(coach.configured===false) h+=`<div class="banner warn"><div class="small">No API key set on the server, so the coach cannot answer yet.</div></div>`;
   h+=`</div>`;
 
