@@ -2,7 +2,7 @@
 "use strict";
 // Stamped by build.js from public/releases.js: the newest release, and the address the
 // What's new page loads the notes from. Do not edit here.
-const APP_VERSION="3.116", RELEASES_SRC="/releases.js?b=d611cd4bc1";
+const APP_VERSION="3.117", RELEASES_SRC="/releases.js?b=9e21c1bb73";
 /* ---------------- program templates ----------------
 Two independent choices, which is how the books actually present it. TB II's sample weeks
 are headed "Black + Zulu", "Black + Operator", "Black + Fighter": the strength template
@@ -12072,7 +12072,7 @@ function vGuideHtml(){
   <div class="card guide"><h3>What the app works out for you</h3>
   <p><b>The end-of-cycle review.</b> At the end of every block each lift gets a suggested next max \u2014 lower 5%, hold, the standard increase, or a bigger jump \u2014 from your grinders, missed sets, per-set effort on the heavy weeks, average readiness and any pain logged. It shows the arithmetic it used, and nothing is applied until you approve it, lift by lift.</p>
   <p><b>The coach’s message for the day</b> sits at the top of Today: a few lines about what today’s session is for, something you did recently, or how far off your goal is. It is written once a day from your log, and can be turned off in Setup.</p>
-  <p><b>The weekly debrief</b> arrives on a Monday and reads the week you have just finished: what you did, what you missed, and what is worth noticing before you repeat it. <b>The end-of-cycle report</b> takes the whole block, and the <b>six-month report</b> puts where you are now against where you were half a year ago.</p>
+  <p><b>The weekly debrief</b> arrives on a Monday and reads the week you have just finished: what you did, what you missed, and what is worth noticing before you repeat it. It only suggests: on a Tactical Barbell or MTI program, any change is yours to make. On a plan the coach built for you, it is a <b>weekly review</b> instead, written the first time you open Today in a new week: the coach reads last week against the plan and, when your log gives a reason (missed sessions, sets grinding, poor sleep, soreness), adjusts the next two weeks itself. The review lists every change, the days already behind you stay as they were, and <b>Undo these changes</b> puts the plan back. <b>The end-of-cycle report</b> takes the whole block, and the <b>six-month report</b> puts where you are now against where you were half a year ago.</p>
   <p><b>The coach</b> answers questions about your own log and can quote the books at you. It only ever suggests. A few suggestions come with an <b>Apply</b> button: a deload or retest week from next Monday, next cycle\u2019s max for a lift held or lowered 5%, an accessory job added to a training day, or your next conditioning session\u2019s format. The button says exactly what it will change, nothing happens until you tap it, and Undo follows. It never raises a max. <b>Earlier conversations</b>, at the bottom of Coach, is everything it has told you, by date.</p>
   <p><b>Status</b> is the same thing without the words \u2014 position in the cycle, adherence, strength and conditioning trends, bodyweight and the burn estimate, personal records, the climbing total, your pull-up rung and your benchmark.</p></div>
   <div class="card guide"><h3>Supplements</h3>
@@ -12535,7 +12535,7 @@ const LIBNAME={tb1:'TB1',tb2:'TB2',tb3:'TB III',aa:'Ageless Athlete',wsbb:'Wests
 function coachLoad(){
   if(coach.loaded) return; coach.loaded=true;
   api('GET','/coach').then(r=>{ coach.turns=r.turns||[];
-    coach.used=r.used; coach.cap=r.cap; coach.configured=r.configured; coach.debrief=r.debrief||null; render() })
+    coach.used=r.used; coach.cap=r.cap; coach.configured=r.configured; coach.debrief=r.debrief||null; reviewApply(coach.debrief); render() })
     .catch(()=>{ coach.turns=[]; render() });
 }
 /* What the app has scheduled for the next seven days, for the coach. The server cannot
@@ -12586,8 +12586,12 @@ function debriefSeen(){
   return true;
 }
 function debriefHtml(d,today){
-  return `<div class="card coach-t"><div class="lift-h"><h3>Coach's debrief</h3><span class="small muted">Week of ${esc(fmtLong(d.week))}</span></div>
+  const A=d.adjust, U=plan.cpUndo, mine=A&&U&&U.week===d.week;
+  return `<div class="card coach-t"><div class="lift-h"><h3>${coachPlanOn()?'Coach\'s weekly review':'Coach\'s debrief'}</h3><span class="small muted">Week of ${esc(fmtLong(d.week))}</span></div>
   <div class="coach-a">${mdLite(d.answer)}</div>
+  ${mine?`<div class="small" style="margin-top:6px"><b>${U.undone?'Changes undone':'Changed in your plan'}</b> (week ${esc(A.at.join(' and '))} of ${cpLen()})</div>
+  <ul class="small" style="margin:4px 0 6px 18px;padding:0">${(A.what||[]).map(w=>`<li>${esc(w)}</li>`).join('')}</ul>
+  ${U.undone?'':`<div><button class="btn sm ghost" data-act="reviewundo">Undo these changes</button></div>`}`:''}
   ${(d.suggestions||[]).map((s,i)=>suggHtml(s,'debrief',i)).join('')}
   ${citeLine(d.cites)}
   ${today?`<div class="row" style="gap:10px;align-items:center;margin-top:8px"><button class="btn sm" data-act="debriefseen">Got it</button><button class="btn sm ghost" data-act="view" data-view="coach">Talk it over</button></div>`:''}</div>`;
@@ -12610,9 +12614,80 @@ function dailyCard(){
 }
 function debriefCard(){
   if(viewing||sel!==todayStr()) return '';
-  coachLoad();
+  coachLoad(); reviewAsk();
   const d=coach.debrief;
+  if(coach.reviewBusy&&!(d&&d.week===reviewWeek())) return `<div class="card coach-t"><div class="lift-h"><h3>Coach's weekly review</h3></div><p class="small muted" style="margin:0">Your coach is reading last week against your plan\u2026</p></div>`;
   return d&&!d.seen?debriefHtml(d,true):'';
+}
+/* The weekly review of a coach-built plan. Asked 2026-12-07: "Will the coach check-in
+   and review weekly? Maybe make adjustments as the program goes along." Jon: "The coach
+   should make adjustments to a coach developed plan only. If a user is running a
+   standard TB or MTI plan then the coach should just make suggestions" -- the Monday
+   debrief, as before. The server cannot run the scheduler, so this page asks, the first
+   time Today is opened in a new week: what the plan said for last week, and the plan's
+   next two weeks. When the coach changes them they go straight in, the old ones are kept
+   for Undo, and the review says what changed. A week already under way keeps its past
+   days as they were. plan.cpReviewed is the week whose changes are in, so a second
+   device, or the same review loaded again, does not apply them twice. */
+const REVIEW_WEEKS=2, REVIEW_WAIT=4*60000;
+function reviewWeek(){ return addDays(mondayOf(realToday()),-7) }
+function reviewBody(){
+  if(!coachPlanOn()) return null;
+  const t=realToday(), wk=weekOf(t); if(!wk||wk.kind!=='coach'||wk.cw) return null;
+  const last=reviewWeek(), planned=[]; let on=false;
+  for(let i=0;i<7;i++){
+    const d=addDays(last,i), c=cpDate(d); if(c) on=true;
+    const day=c&&c.day; planned.push({date:d,day:day?{title:day.title||'',items:day.items}:null});
+  }
+  if(!on) return null;                       // last week was not on this plan
+  const cp=plan.coachPlan, len=cpLen(cp), at=[];
+  for(let i=0;i<Math.min(REVIEW_WEEKS,len);i++) at.push(((wk.w-1+i)%len)+1);
+  return Object.assign({week:last,today:t,todayIdx:dow(t),name:cp.name,summary:cp.summary||'',at,planned,
+    next:at.map(w=>clone(cp.weeks[w-1])),movements:Object.entries(cp.mv||{}).map(([id,m])=>({id,name:m.name}))},cpzKit());
+}
+function reviewAsk(){
+  const last=reviewWeek();
+  if(!coach.configured||plan.coachDebrief===false||coach.reviewAsk===last||plan.cpReviewed===last) return;
+  if(coach.debrief&&coach.debrief.week===last) return;
+  const b=reviewBody(); if(!b) return;
+  coach.reviewAsk=last; coach.reviewBusy=true;
+  const t0=Date.now();
+  api('POST','/coach/review',b).then(r=>{
+    coach.reviewBusy=false;
+    if(r&&r.debrief){ coach.debrief=r.debrief; if(r.used!=null) coach.used=r.used; reviewApply(r.debrief) }
+    render();
+  }).catch(e=>{
+    if(e&&e.status){ coach.reviewBusy=false; render(); return }
+    reviewCollect(last,t0);                  // the connection dropped; the coach carries on
+  });
+}
+function reviewCollect(week,t0){
+  if(Date.now()-t0>REVIEW_WAIT){ coach.reviewBusy=false; render(); return }
+  setTimeout(()=>api('GET','/coach').then(r=>{
+    const d=r&&r.debrief;
+    if(d&&d.week===week){ coach.debrief=d; coach.reviewBusy=false; reviewApply(d); render() }
+    else reviewCollect(week,t0);
+  }).catch(()=>reviewCollect(week,t0)),10000);
+}
+function reviewApply(d){
+  const A=d&&d.adjust;
+  if(!A||!Array.isArray(A.at)||!Array.isArray(A.weeks)||plan.cpReviewed===d.week||!coachPlanOn()) return false;
+  const cp=plan.coachPlan, len=cpLen(cp);
+  if(A.name!==cp.name||A.at.length!==A.weeks.length||!A.at.every(w=>w>=1&&w<=len)) return false;
+  const next=clone(cp), old=A.at.map(w=>clone(cp.weeks[w-1]));
+  A.at.forEach((w,i)=>{
+    const nw=clone(A.weeks[i]);
+    if(i===0&&Array.isArray(nw.days)) for(let k=0;k<Math.min(7,+A.todayIdx||0);k++) nw.days[k]=clone(cp.weeks[w-1].days[k]);
+    next.weeks[w-1]=nw;
+  });
+  if(cpCheck(next).length) return false;
+  mutatePlan(p=>{ p.coachPlan=next; p.cpReviewed=d.week; p.cpUndo={week:d.week,at:A.at.slice(),old} });
+  return true;
+}
+function reviewUndo(){
+  const U=plan.cpUndo; if(!U||U.undone||!coachPlanOn()) return false;
+  mutatePlan(p=>{ U.at.forEach((w,i)=>{ if(p.coachPlan.weeks[w-1]&&U.old[i]) p.coachPlan.weeks[w-1]=clone(U.old[i]) }); p.cpUndo.undone=true });
+  return true;
 }
 
 // A citation is only worth printing if it can be found again, so it carries the book
@@ -13138,13 +13213,17 @@ function cpzForget(){ cpz=null; mutatePlan(p=>{ delete p.cpDraft }); return true
 
 // What the app can run, for the coach to write in: lifts with their variants and maxes,
 // the conditioning sessions, and the books' programs it might point at instead.
-function cpzBody(){
+// What the app can run, for the coach: its lifts with their maxes and variants, and its
+// conditioning sessions. Shared by the plan builder and the weekly review.
+function cpzKit(){
   const nm={squat:'Squat',bench:'Bench press',pull:plan.lift3Name||pullDefName(),ohp:'Overhead press',wpu:'Weighted pull-up',dead:'Deadlift'};
   const mx=carryMaxes();
-  return {aim:cpz.aim,today:realToday(),talk:cpz.talk,draft:cpz.draft||undefined,
-    lifts:LK.map(k=>({k,name:nm[k],max:+(mx[k]||plan.maxes[k])||null,vars:VARS[k]?Object.entries(varsOf(k)).map(([v,x])=>({k:v,name:x.name})):[]})),
-    sessions:Object.entries(HIC).map(([k,H])=>({k,name:H.name,cat:hicTbCat(k),about:H.sys||''})),
-    books:Object.entries(STEMPL).map(([k,T])=>({k,name:T.name,about:T.blurb||''}))};
+  return {lifts:LK.map(k=>({k,name:nm[k],max:+(mx[k]||plan.maxes[k])||null,vars:VARS[k]?Object.entries(varsOf(k)).map(([v,x])=>({k:v,name:x.name})):[]})),
+    sessions:Object.entries(HIC).map(([k,H])=>({k,name:H.name,cat:hicTbCat(k),about:H.sys||''}))};
+}
+function cpzBody(){
+  return Object.assign({aim:cpz.aim,today:realToday(),talk:cpz.talk,draft:cpz.draft||undefined},cpzKit(),
+    {books:Object.entries(STEMPL).map(([k,T])=>({k,name:T.name,about:T.blurb||''}))});
 }
 function cpzJob(){ try{ return crypto.randomUUID() }catch{ const h=()=>Math.floor(Math.random()*65536).toString(16).padStart(4,'0'); return `${h()}${h()}-${h()}-4${h().slice(1)}-a${h().slice(1)}-${h()}${h()}${h()}` } }
 // The coach's answer, however it arrived. False if it could not be used.
@@ -13688,6 +13767,7 @@ document.getElementById('main').addEventListener('click',e=>{
   if(a==='coachlog'){coachLogLoad();return}
   if(a==='coachlogx'){coach.logOpen=false;render();return}
   if(a==='debriefseen'){debriefSeen();return}
+  if(a==='reviewundo'){reviewUndo();return}
   if(a==='dailyhide'){dailyHide();return}
   if(a==='minplan'){setLog(sel,'hic.min',+b.dataset.v);render();return}
   if(a==='boutplan'){setLog(sel,'hic.rounds',+b.dataset.v);render();return}

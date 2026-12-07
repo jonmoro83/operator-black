@@ -409,6 +409,7 @@ document.getElementById('main').addEventListener('click',e=>{
   if(a==='coachlog'){coachLogLoad();return}
   if(a==='coachlogx'){coach.logOpen=false;render();return}
   if(a==='debriefseen'){debriefSeen();return}
+  if(a==='reviewundo'){reviewUndo();return}
   if(a==='dailyhide'){dailyHide();return}
   if(a==='minplan'){setLog(sel,'hic.min',+b.dataset.v);render();return}
   if(a==='boutplan'){setLog(sel,'hic.rounds',+b.dataset.v);render();return}

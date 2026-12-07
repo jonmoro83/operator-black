@@ -229,3 +229,50 @@ test("a dropped plan request waits for the coach and collects the plan by its id
     a.deepEqual(x.cpz.talk.map((t) => t.who), ["you", "coach"], "what was said is kept once it is answered");
   } finally { globalThis.fetch = orig; globalThis.setTimeout = origT }
 });
+
+/* The weekly review (21c-coach.js; asked 2026-12-07: "Will the coach check-in and review
+   weekly? Maybe make adjustments as the program goes along."). Jon: the coach adjusts a
+   plan it built; on a TB or MTI program it only suggests. The page asks the first time
+   Today opens in a new week, puts the coach's weeks in, keeps the days already behind
+   you, and Undo puts the plan back. */
+test("the weekly review sends last week's plan, puts the coach's changes in, and Undo puts them back", async () => {
+  const x = app(); onChoose(x); x.plan.coachDaily = false; x.setToday("2026-10-14");   // a Wednesday in week 2
+  const w2 = JSON.parse(JSON.stringify(x.plan.coachPlan.weeks[1]));
+  w2.days[0].items[0].p = 60;                     // Monday: already behind them, stays
+  w2.days[4].items[0].p = 65;                     // Friday: deadlift 75% to 65%
+  const debrief = { week: "2026-10-05", created_at: 1, answer: "Both squat days ground out.", suggestions: [], cites: [], seen: false,
+    adjust: { name: "Ruck Selection Prep", at: [2, 1], todayIdx: 2, weeks: [w2, x.plan.coachPlan.weeks[0]], what: ["Fri: deadlift 3x5 at 75% to 65%."] } };
+  const sent = [], orig = globalThis.fetch;
+  globalThis.fetch = async (url, init) => { sent.push({ url: String(url), body: init.body ? JSON.parse(init.body) : null });
+    return { ok: true, status: 200, type: "basic", json: async () => ({ debrief, used: 4 }) } };
+  try {
+    a.match(x.debriefCard(), /reading last week against your plan/);
+    await later();
+    a.equal(sent[0].url, "/api/coach/review");
+    const b = sent[0].body;
+    a.equal(b.week, "2026-10-05"); a.deepEqual(b.at, [2, 1]); a.equal(b.todayIdx, 2);
+    a.equal(b.planned.length, 7); a.equal(b.planned[0].day.title, "Strength"); a.equal(b.planned[3].day, null, "a rest day");
+    a.ok(b.lifts.length && b.sessions.length, "what the app can run");
+    const W = x.plan.coachPlan.weeks[1].days;
+    a.equal(W[0].items[0].p, 80, "a day already behind you is kept");
+    a.equal(W[4].items[0].p, 65, "the coach's change is in");
+    const h = x.debriefCard();
+    a.match(h, /Coach's weekly review/); a.match(h, /Changed in your plan/); a.match(h, /Fri: deadlift 3x5 at 75% to 65%\./);
+    a.match(h, /data-act="reviewundo"/);
+    // The same review loaded again (another device, the Coach tab) is not applied twice.
+    x.plan.coachPlan.weeks[1].days[4].items[0].p = 70; x.bump();
+    a.equal(x.reviewApply(debrief), false);
+    x.plan.coachPlan.weeks[1].days[4].items[0].p = 65; x.bump();
+    x.reviewUndo();
+    a.equal(x.plan.coachPlan.weeks[1].days[4].items[0].p, 75, "Undo puts the plan back");
+    a.match(x.debriefCard(), /Changes undone/);
+    x.debriefCard(); a.deepEqual(sent.map((s) => s.url).filter((u) => u.includes("/coach")), ["/api/coach/review"], "asked once; the rest is the plan being saved");
+  } finally { globalThis.fetch = orig }
+});
+
+test("on a book program the weekly review is not asked for; the Monday debrief suggests", () => {
+  const x = app(); onChoose(x); x.plan.coachPlan = null; x.plan.coachDaily = false; x.bump(); x.setToday("2026-10-14");
+  const orig = globalThis.fetch, sent = [];
+  globalThis.fetch = async (url) => { sent.push(String(url)); return { ok: true, status: 200, json: async () => ({}) } };
+  try { x.debriefCard(); a.deepEqual(sent, []); a.equal(x.reviewBody(), null) } finally { globalThis.fetch = orig }
+});

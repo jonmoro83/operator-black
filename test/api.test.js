@@ -473,11 +473,13 @@ function fakeDB() {
     if (/^INSERT OR IGNORE INTO coach_debrief/.test(q)) {
       if (!debriefs.some((r) => r.user === a[0] && r.week === a[1]))
         debriefs.push({ user: a[0], week: a[1], created_at: a[2], answer: a[3], suggestions: a[4], cites: a[5],
-          model: a[6], tokens_in: a[7], tokens_out: a[8], seen: 0 });
+          model: a[6], tokens_in: a[7], tokens_out: a[8], seen: 0, adjust: a[9] || "" });
       return [];
     }
-    if (/^SELECT week, created_at, answer, suggestions, cites, seen FROM coach_debrief WHERE user = \?1 ORDER BY week DESC LIMIT 1$/.test(q))
+    if (/^SELECT week, created_at, answer, suggestions, cites, seen, adjust FROM coach_debrief WHERE user = \?1 ORDER BY week DESC LIMIT 1$/.test(q))
       return debriefs.filter((r) => r.user === a[0]).sort((x, y) => (x.week < y.week ? 1 : -1)).slice(0, 1);
+    if (/^SELECT week, created_at, answer, suggestions, cites, seen, adjust FROM coach_debrief WHERE user = \?1 AND week = \?2$/.test(q))
+      return debriefs.filter((r) => r.user === a[0] && r.week === a[1]);
     if (/^UPDATE coach_debrief SET seen = 1 WHERE user = \?1 AND week = \?2$/.test(q)) {
       for (const r of debriefs) if (r.user === a[0] && r.week === a[1]) r.seen = 1;
       return [];
@@ -2557,5 +2559,72 @@ test("the daily message is off when Setup turns it off", async () => {
   try {
     const body = await (await call2(env, "coach/daily", { method: "POST", body: JSON.stringify({ today: new Date().toISOString().slice(0, 10) }) }, tok)).json();
     a.equal(body.off, true); a.equal(globalThis.fetch.calls.length, 0);
+  } finally { globalThis.fetch = orig }
+});
+
+/* The weekly review of a coach-built plan (asked 2026-12-07). Jon: "The coach should make
+   adjustments to a coach developed plan only. If a user is running a standard TB or MTI
+   plan then the coach should just make suggestions." The page sends last week's plan and
+   the next weeks; the coach reviews and may rewrite them; it is kept as that week's
+   debrief, once, and the Monday cron leaves coach plans to it. */
+const rvMonday = () => { const d = new Date(); const dow = (d.getUTCDay() + 6) % 7; return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) - (dow + 7) * 86400000).toISOString().slice(0, 10) };
+const rvBody = (extra) => JSON.stringify(Object.assign(JSON.parse(cpBody()), {
+  week: rvMonday(), today: new Date().toISOString().slice(0, 10), todayIdx: 0, name: "Ranger prep", summary: "s",
+  at: [3, 4], next: [cpWeek(), cpWeek()], movements: [{ id: "tbdl", name: "Trap bar deadlift" }],
+  planned: [{ date: rvMonday(), day: { title: "Strength", items: [] } }],
+}, extra));
+test("the weekly review of a coach plan can rewrite the next weeks, is kept once, and is checked", async () => {
+  const k = await setupKeys(); const env = await coachEnv();
+  const tok = await mint(k.a);
+  const lighter = cpWeek(); lighter.days[0].items[0].p = 70;
+  const orig = globalThis.fetch;
+  globalThis.fetch = fakeAnthropic(cpReply({ answer: "Four of five sessions. Both squat days ground out.", changed: true,
+    what: ["Mon: squat 5x5 at 75% to 70%."], weeks: [lighter, cpWeek()] }));
+  try {
+    // Only last week, and only a plan the app can run.
+    a.equal((await call2(env, "coach/review", { method: "POST", body: rvBody({ week: "2020-01-06" }) }, tok)).status, 400);
+    a.equal((await call2(env, "coach/review", { method: "POST", body: rvBody({ next: [cpWeek()] }) }, tok)).status, 400);
+    a.equal(globalThis.fetch.calls.length, 0);
+    let body = JSON.parse((await (await call2(env, "coach/review", { method: "POST", body: rvBody() }, tok)).text()).trim());
+    a.match(body.debrief.answer, /ground out/);
+    a.deepEqual(body.debrief.adjust.at, [3, 4]); a.equal(body.debrief.adjust.weeks[0].days[0].items[0].p, 70);
+    a.deepEqual(body.debrief.adjust.what, ["Mon: squat 5x5 at 75% to 70%."]);
+    const sent = globalThis.fetch.calls[0].body;
+    a.match(sent.system, /A good week needs no change/);
+    a.match(sent.system, /never more than 10 points/);
+    a.match(sent.messages[0].content, /<next>/);
+    // Asked again (a second device, a dropped connection): the kept one, not a second call.
+    body = JSON.parse((await (await call2(env, "coach/review", { method: "POST", body: rvBody() }, tok)).text()).trim());
+    a.equal(globalThis.fetch.calls.length, 1); a.equal(body.debrief.adjust.weeks[0].days[0].items[0].p, 70);
+    const st = await (await call2(env, "coach", {}, tok)).json();
+    a.equal(st.debrief.adjust.at[0], 3, "the page can collect it after a drop"); a.equal(st.used, 1, "it counts like a debrief");
+  } finally { globalThis.fetch = orig }
+});
+
+test("a review whose rewrite the app cannot run keeps the words and drops the edit", async () => {
+  const k = await setupKeys(); const env = await coachEnv();
+  const tok = await mint(k.a);
+  const bad = cpWeek(); bad.days[0].items[0].lift = "curl";
+  const orig = globalThis.fetch;
+  globalThis.fetch = fakeAnthropic(cpReply({ answer: "A solid week.", changed: true, what: ["x"], weeks: [bad, cpWeek()] }));
+  try {
+    const body = JSON.parse((await (await call2(env, "coach/review", { method: "POST", body: rvBody() }, tok)).text()).trim());
+    a.equal(globalThis.fetch.calls.length, 2, "one repair round");
+    a.match(globalThis.fetch.calls[1].body.messages[2].content, /"curl" is not one of the lifts/);
+    a.equal(body.debrief.answer, "A solid week."); a.equal(body.debrief.adjust, null);
+  } finally { globalThis.fetch = orig }
+});
+
+test("the Monday cron leaves a coach-built plan to the page's review", async () => {
+  const { weeklyDebriefs } = await import("../src/api.js");
+  const k = await setupKeys(); const env = await coachEnv(); await mint(k.a);
+  const p = env.DB.docs.find((d) => d.path === "plan/main");
+  p.data = JSON.stringify(Object.assign(JSON.parse(p.data), { coachPlan: { v: 1, name: "Ranger prep", weeks: [cpWeek()] } }));
+  const orig = globalThis.fetch;
+  globalThis.fetch = fakeAnthropic(cpReply({ answer: "x" }));
+  try {
+    const out = await weeklyDebriefs(env);
+    a.ok(out.every((r) => r.skipped === "coach plan" || r.user !== "lifter@example.com"), JSON.stringify(out));
+    a.equal(globalThis.fetch.calls.length, 0);
   } finally { globalThis.fetch = orig }
 });

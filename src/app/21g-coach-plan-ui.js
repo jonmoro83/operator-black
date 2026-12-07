@@ -21,13 +21,17 @@ function cpzForget(){ cpz=null; mutatePlan(p=>{ delete p.cpDraft }); return true
 
 // What the app can run, for the coach to write in: lifts with their variants and maxes,
 // the conditioning sessions, and the books' programs it might point at instead.
-function cpzBody(){
+// What the app can run, for the coach: its lifts with their maxes and variants, and its
+// conditioning sessions. Shared by the plan builder and the weekly review.
+function cpzKit(){
   const nm={squat:'Squat',bench:'Bench press',pull:plan.lift3Name||pullDefName(),ohp:'Overhead press',wpu:'Weighted pull-up',dead:'Deadlift'};
   const mx=carryMaxes();
-  return {aim:cpz.aim,today:realToday(),talk:cpz.talk,draft:cpz.draft||undefined,
-    lifts:LK.map(k=>({k,name:nm[k],max:+(mx[k]||plan.maxes[k])||null,vars:VARS[k]?Object.entries(varsOf(k)).map(([v,x])=>({k:v,name:x.name})):[]})),
-    sessions:Object.entries(HIC).map(([k,H])=>({k,name:H.name,cat:hicTbCat(k),about:H.sys||''})),
-    books:Object.entries(STEMPL).map(([k,T])=>({k,name:T.name,about:T.blurb||''}))};
+  return {lifts:LK.map(k=>({k,name:nm[k],max:+(mx[k]||plan.maxes[k])||null,vars:VARS[k]?Object.entries(varsOf(k)).map(([v,x])=>({k:v,name:x.name})):[]})),
+    sessions:Object.entries(HIC).map(([k,H])=>({k,name:H.name,cat:hicTbCat(k),about:H.sys||''}))};
+}
+function cpzBody(){
+  return Object.assign({aim:cpz.aim,today:realToday(),talk:cpz.talk,draft:cpz.draft||undefined},cpzKit(),
+    {books:Object.entries(STEMPL).map(([k,T])=>({k,name:T.name,about:T.blurb||''}))});
 }
 function cpzJob(){ try{ return crypto.randomUUID() }catch{ const h=()=>Math.floor(Math.random()*65536).toString(16).padStart(4,'0'); return `${h()}${h()}-${h()}-4${h().slice(1)}-a${h().slice(1)}-${h()}${h()}${h()}` } }
 // The coach's answer, however it arrived. False if it could not be used.

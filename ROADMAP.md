@@ -46,6 +46,20 @@ check of 2026-10-02, the plyo PDF, interval alert lateness, and alerts with the 
 
 ## Next up
 
+- **Weekly review of a coach-built plan (asked 2026-12-07: "Will the coach check-in and
+  review weekly? Maybe make adjustments as the program goes along.").** Shipped in 3.117.
+  Jon: "The coach should make adjustments to a coach developed plan only. If a user is
+  running a standard TB or MTI plan then the coach should just make suggestions." So the
+  Monday cron debrief is unchanged for book programs and skips coach plans; for those the
+  page asks `POST /api/coach/review` the first time Today opens in a new week, sending last
+  week's planned days and the plan's next two weeks (the server cannot run the scheduler).
+  The coach returns the review, `changed`, one line per change and the weeks; checked by
+  `cpClean` with one repair round (a rewrite still wrong is dropped, the review kept).
+  Stored as that week's `coach_debrief` row with `adjust` (migration 0015), so it counts
+  like a debrief and a dropped connection is collected from `GET /api/coach`. The page
+  applies it once (`plan.cpReviewed`), keeps the days already behind you, and keeps the
+  old weeks for Undo (`plan.cpUndo`). **Owed:** a real review on the phone, the first
+  Monday after a coach plan has run a week.
 - **MTI member plans loaded (3.116, 2026-12-07).** The download finished at 13:21: 614
   plans, 4,088 weeks, no errors. Chrome blocked the automatic save, so the user saved it by
   hand. `tools/mtiplans.py library/mti-plans.json` made 8,777 chunks (16M chars), and

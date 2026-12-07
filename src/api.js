@@ -119,6 +119,7 @@ async function serve(request, env) {
   if (route === "coach/plan" && request.method === "POST") return coachPlanCall(request, env, user);
   if (route.startsWith("coach/plan/") && request.method === "GET") return coachPlanGet(env, user, route.slice(11), new URL(request.url));
   if (route === "coach/daily" && request.method === "POST") return coachDaily(request, env, user);
+  if (route === "coach/review" && request.method === "POST") return coachReview(request, env, user);
   if (route === "coach" && request.method === "GET") {
     const h = await coachHistory(env, user, 30);
     return json({ ...h, used: await coachUsed(env, user), cap: COACH_CAP,
@@ -1639,13 +1640,16 @@ async function coachPlanCall(request, env, user) {
      dropped a request that had been silent for a minute; the Worker went with it. An
      event stream marked no-transform is not compressed or buffered. The body is still
      JSON after leading whitespace, so the page reads it the same way. */
+  return slowJson(work, "The coach could not finish that plan. Try again.");
+}
+function slowJson(work, failed) {
   const { readable, writable } = new TransformStream();
   const w = writable.getWriter(), enc = new TextEncoder();
   w.write(enc.encode(" ")).catch(() => {});
   const beat = setInterval(() => { w.write(enc.encode(" ")).catch(() => {}) }, 5000);
   (async () => {
     let r;
-    try { r = await work() } catch { r = { error: "The coach could not finish that plan. Try again." } }
+    try { r = await work() } catch { r = { error: failed } }
     clearInterval(beat);
     await w.write(enc.encode(JSON.stringify(r))).catch(() => {});
     await w.close().catch(() => {});
@@ -1760,7 +1764,11 @@ async function debriefFor(env, user, now) {
     .bind(user, wk.from).first();
   if (have) return { skipped: "done" };
 
-  if (((await readPlan(env, user)) || {}).coachDebrief === false) return { skipped: "off" };
+  const plan = (await readPlan(env, user)) || {};
+  if (plan.coachDebrief === false) return { skipped: "off" };
+  // A coach-built plan gets the page's review instead (coachReview), which can see the
+  // schedule and change the plan; this one would only stand in its way for the week.
+  if (plan.coachPlan && Array.isArray(plan.coachPlan.weeks) && plan.coachPlan.weeks.length) return { skipped: "coach plan" };
   const logs = await readLogs(env, user, { from: wk.from, to: wk.to });
   const inWeek = Object.keys(logs).filter((d) => d >= wk.from && d <= wk.to && logs[d] && Object.keys(logs[d]).length);
   if (!inWeek.length) return { skipped: "empty" };
@@ -1876,11 +1884,132 @@ async function coachDaily(request, env, user) {
 // The latest debrief, for a week or so after it lands. An old one is history, not news.
 async function latestDebrief(env, user) {
   const r = await env.DB.prepare(
-    `SELECT week, created_at, answer, suggestions, cites, seen FROM coach_debrief
+    `SELECT week, created_at, answer, suggestions, cites, seen, adjust FROM coach_debrief
      WHERE user = ?1 ORDER BY week DESC LIMIT 1`
   ).bind(user).first();
   if (!r || Date.now() - r.created_at > 8 * 86400000) return null;
-  return { ...r, seen: !!r.seen, suggestions: safeParse(r.suggestions) || [], cites: safeParse(r.cites) || [] };
+  return debriefRow(r);
+}
+function debriefRow(r) {
+  return { ...r, seen: !!r.seen, suggestions: safeParse(r.suggestions) || [], cites: safeParse(r.cites) || [], adjust: safeParse(r.adjust) || null };
+}
+
+/* ---------------- the weekly review of a coach-built plan ----------------
+   Asked 2026-12-07: "Will the coach check-in and review weekly? Maybe make adjustments
+   as the program goes along." Jon's answer: "The coach should make adjustments to a
+   coach developed plan only. If a user is running a standard TB or MTI plan then the
+   coach should just make suggestions" -- which is the Monday debrief, unchanged.
+
+   The server cannot run the scheduler, so the page asks, the first time Today is opened
+   in a new week: it sends what the plan said for last week and the plan's next weeks,
+   and the coach reads that against the log, writes the review and, when the log gives a
+   reason, rewrites those weeks. The page puts them in and keeps the old ones for Undo.
+   Stored as that week's debrief (so it counts against the cap like one), which is also
+   how the page collects it if the connection drops; the cron skips coach plans. */
+const REVIEW_WEEKS = 2;
+const REVIEW_SYSTEM = `You are this person's strength and conditioning coach, inside their training app. You wrote their current training plan, and once a week you review the week just finished and adjust the weeks ahead. You work in the Tactical Barbell system and also draw on Mountain Tactical Institute, Westside Barbell and Steve House's training books; where they disagree, follow Tactical Barbell.
+
+You are given:
+- <state>: their log for the last four weeks -- sessions done, how sets moved where they were rated (fast, solid, ground; a grinder), conditioning, and daily check-ins (sleep, energy, soreness, stress, bodyweight, intake).
+- <planned>: what the plan said for each day of the week under review. null is a rest day.
+- <next>: the plan's coming weeks as written, in the app's format, and <today_index>, the day of the first of them that is today (0 is Monday). Days before it have already happened.
+- <lifts> and <sessions>: the only lifts, variants and conditioning sessions the app can run.
+
+Review the week, then decide whether the plan should change:
+- Change it only when the log gives a reason: sessions missed (do not stack them onto later days; keep what matters most for the goal), sets that ground out or were not finished (take 5 to 10 points off that lift's percentage, or a set), every set of a lift fast for two weeks running (up to 5 points more), several days of poor sleep, high soreness or high stress (trim volume before intensity), pain or an injury in a note (take the movement out and say to get it looked at).
+- A good week needs no change. Then set "changed" to false and return the weeks exactly as given.
+- Keep the plan's shape and purpose: its phases, its rest days, its conditioning. Small, specific changes; never more than 10 points on a lift's percentage in one review.
+- Days before <today_index> in the first week stay exactly as given.
+- Loads are percentages of the max. Use only the listed lifts, variants and sessions. Keep "src" on a day you change, and add "Coach review" to it.
+
+Reply as JSON:
+- "answer": markdown, under about 180 words. One sentence on how the week went; what went well and what to watch, with numbers from the log; then what you changed and why, or that the plan stands. If almost nothing was logged, say so plainly and do not pad. Cite a book only from <library>, as [uha p120].
+- "changed": true if any day in "weeks" differs from <next>.
+- "what": one short line per change, like "Thu: back squat 4x5 at 80% to 75%. Both squat days ground out." Empty when nothing changed.
+- "weeks": the weeks of <next>, in order, every one with 7 days, Monday first, null for rest.`;
+
+async function coachReview(request, env, user) {
+  if (!env.ANTHROPIC_API_KEY) return json({ error: "The coach is not configured." }, 503);
+  const body = await request.json().catch(() => ({}));
+  const said = String(body.today || "");
+  const today = realDate(said) && Math.abs(Date.parse(said) - Date.now()) < 2 * 86400000 ? said : new Date().toISOString().slice(0, 10);
+  const week = String(body.week || "");
+  const wd = Date.parse(week + "T00:00:00Z"), td = Date.parse(today + "T00:00:00Z");
+  // The week just finished: a Monday, 7 to 13 days before today.
+  if (!realDate(week) || new Date(wd).getUTCDay() !== 1 || td - wd < 7 * 86400000 || td - wd >= 14 * 86400000)
+    return json({ error: "That is not last week." }, 400);
+  const have = await env.DB.prepare(
+    "SELECT week, created_at, answer, suggestions, cites, seen, adjust FROM coach_debrief WHERE user = ?1 AND week = ?2"
+  ).bind(user, week).first();
+  if (have) return json({ debrief: debriefRow(have) }, 200, { "cache-control": "no-store" });
+
+  const { lifts, sessions } = cpLines(body);
+  const name = cpStr(body.name, 60);
+  const at = (Array.isArray(body.at) ? body.at : []).slice(0, REVIEW_WEEKS).map((n) => +n).filter((n) => Number.isInteger(n) && n >= 1 && n <= CP_WEEKS);
+  const nextIn = (Array.isArray(body.next) ? body.next : []).slice(0, REVIEW_WEEKS);
+  const ok = { lift: new Set(lifts.map((l) => l.k)), fmt: new Set(sessions.map((s) => s.k)), vars: Object.fromEntries(lifts.map((l) => [l.k, l.vars.map((v) => v.k)])) };
+  const movements = (Array.isArray(body.movements) ? body.movements : []).slice(0, 20);
+  const given = cpClean({ name, weeks: nextIn, movements }, ok);
+  if (!name || !lifts.length || !sessions.length || !at.length || at.length !== nextIn.length || given.errs.length)
+    return json({ error: "The page did not send the plan." }, 400);
+  const todayIdx = Math.min(6, Math.max(0, Math.round(+body.todayIdx) || 0));
+  const planned = (Array.isArray(body.planned) ? body.planned : []).slice(0, 7);
+  const used = await coachUsed(env, user);
+  if (used >= COACH_CAP) return json({ error: `That is ${COACH_CAP} coach calls this month, which is the cap.` }, 429);
+
+  const work = async () => {
+    const ask = ftsQuery(`recovery fatigue deload progression ${lifts.map((l) => l.k).join(" ")}`);
+    const [state, lib] = await Promise.all([coachState(env, user, today), libSearch(env, ask, 5)]);
+    const schema = cpSchema([...ok.lift], [...new Set(lifts.flatMap((l) => l.vars.map((v) => v.k)))], [...ok.fmt], []);
+    const S = { type: "string" };
+    const out = { type: "object", additionalProperties: false, required: ["answer", "changed", "what", "weeks"], properties: {
+      answer: S, changed: { type: "boolean" }, what: { type: "array", items: S }, weeks: schema.properties.plan.properties.weeks } };
+    const content = `Today is ${today}. The week under review is ${week} to ${new Date(wd + 6 * 86400000).toISOString().slice(0, 10)}.\n\n` +
+      `<plan>${name}${cpStr(body.summary, 400) ? " -- " + cpStr(body.summary, 400) : ""}</plan>\n\n` +
+      `<state>${JSON.stringify(state)}</state>\n\n` +
+      `<planned>${JSON.stringify(planned).slice(0, 20000)}</planned>\n\n` +
+      `<next>${JSON.stringify(given.plan.weeks)}</next>\n<today_index>${todayIdx}</today_index>\n` +
+      `<movements>${JSON.stringify(movements)}</movements>\n\n` +
+      `<lifts>\n${lifts.map((l) => `${l.k} | ${l.name} | max ${l.max || "none yet"} | variants: ${l.vars.map((v) => v.k).join(", ") || "none"}`).join("\n")}\n</lifts>\n\n` +
+      `<sessions>\n${sessions.map((c) => `${c.k} | ${c.cat} | ${c.name}`).join("\n")}\n</sessions>\n\n` +
+      `<library>${(lib.hits || []).map(passageOf).join("\n") || "(nothing in the books matched)"}</library>`;
+    const messages = [{ role: "user", content }];
+    const payload = { model: COACH_MODEL, max_tokens: 16000, system: REVIEW_SYSTEM, messages,
+      output_config: { effort: "medium", format: { type: "json_schema", schema: out } } };
+    const usage = { input_tokens: 0, output_tokens: 0 };
+    let data, parsed, clean;
+    for (let round = 0; round < 2; round++) {
+      const res = await fetch("https://api.anthropic.com/v1/messages", { method: "POST",
+        headers: { "content-type": "application/json", "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01" },
+        body: JSON.stringify(payload) }).catch(() => null);
+      data = res ? await res.json().catch(() => null) : null;
+      if (!res || !res.ok || !data) return { error: "The coach could not review the week just now. It will try again next time you open Today." };
+      usage.input_tokens += (data.usage || {}).input_tokens || 0; usage.output_tokens += (data.usage || {}).output_tokens || 0;
+      if (data.stop_reason === "refusal" || data.stop_reason === "max_tokens") return { error: "The coach could not review the week just now." };
+      parsed = safeParse((data.content || []).filter((c) => c.type === "text").map((c) => c.text).join(""));
+      if (!parsed || !cpStr(parsed.answer, 4000)) return { error: "The coach's review could not be read." };
+      if (!parsed.changed) break;
+      clean = cpClean({ name, weeks: parsed.weeks, movements }, ok);
+      if (Array.isArray(parsed.weeks) && parsed.weeks.length !== at.length) clean.errs.push(`Return exactly ${at.length} weeks, as in <next>.`);
+      if (!clean.errs.length) break;
+      if (round === 1) { parsed.changed = false; clean = null; break }  // keep the review, drop the edit
+      messages.push({ role: "assistant", content: data.content });
+      messages.push({ role: "user", content: `The app cannot run those weeks as written:\n- ${clean.errs.join("\n- ")}\nWrite the reply again with these fixed.` });
+    }
+    const what = (Array.isArray(parsed.what) ? parsed.what : []).slice(0, 12).map((x) => cpStr(x, 200)).filter(Boolean);
+    const adjust = parsed.changed && clean ? { name, at, todayIdx, weeks: clean.plan.weeks, what } : null;
+    const cites = (lib.hits || []).map((h) => ({ doc: h.doc, ref: h.ref }));
+    await env.DB.prepare(
+      `INSERT OR IGNORE INTO coach_debrief (user, week, created_at, answer, suggestions, cites, model, tokens_in, tokens_out, adjust)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)`
+    ).bind(user, week, Date.now(), cpStr(parsed.answer, 4000), "[]", JSON.stringify(cites), data.model || COACH_MODEL,
+      usage.input_tokens, usage.output_tokens, adjust ? JSON.stringify(adjust) : "").run();
+    const kept = await env.DB.prepare(
+      "SELECT week, created_at, answer, suggestions, cites, seen, adjust FROM coach_debrief WHERE user = ?1 AND week = ?2"
+    ).bind(user, week).first();
+    return { debrief: kept ? debriefRow(kept) : null, used: used + 1, cap: COACH_CAP };
+  };
+  return slowJson(work, "The coach could not review the week just now.");
 }
 
 function isAdmin(env, user) {

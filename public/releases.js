@@ -6,6 +6,12 @@
 // package.json's version has to match the top entry (a test enforces it, and the deploy
 // tag carries it), so the two move together.
 const RELEASES=[
+  {v:'3.117',date:'2026-12-07',title:"The coach reviews your plan every week",items:[
+    "On a plan the coach built for you, the first time you open Today in a new week, the coach reads last week against the plan: what you did and missed, how your sets moved, your sleep, soreness and stress.",
+    "When your log gives a reason, it adjusts the next two weeks itself: lighter where sets ground out, trimmed after poor sleep, a missed session moved rather than piled on. A good week changes nothing.",
+    "The review lists every change, the days already behind you stay as they were, and Undo these changes puts the plan back.",
+    "On a Tactical Barbell or MTI program, nothing changes: the Monday debrief still only suggests, and any change is yours to make.",
+  ]},
   {v:'3.116',date:'2026-12-07',title:"The coach knows every MTI plan",items:[
     "All 614 plans on Mountain Tactical Institute's member site are now in the coach's library, with every week's days as written: the Operator Sessions, the Greek Hero, Pirate and Virtue series, selection, school and fitness-test plans, and run, ruck, strength and mountain plans.",
     "Ask the coach about one, or how a plan trains for an event, and it answers from the plan itself, naming the plan and week. A coach-built plan can use one as its template.",
