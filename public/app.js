@@ -2,7 +2,7 @@
 "use strict";
 // Stamped by build.js from public/releases.js: the newest release, and the address the
 // What's new page loads the notes from. Do not edit here.
-const APP_VERSION="3.121", RELEASES_SRC="/releases.js?b=8b5bd8b4f9";
+const APP_VERSION="3.122", RELEASES_SRC="/releases.js?b=903d892c46";
 /* ---------------- program templates ----------------
 Two independent choices, which is how the books actually present it. TB II's sample weeks
 are headed "Black + Zulu", "Black + Operator", "Black + Fighter": the strength template
@@ -12547,9 +12547,13 @@ function coachLoad(){
    recommendation and its reasons; see 04c-hic-rec.js. */
 function coachAhead(){
   try{
-    const t=realToday(), days=[];
+    const t=realToday(), days=[], n=nextQueued();
     for(let i=0;i<7;i++){
-      const d=addDays(t,i), dp=dayPlan(d); if(!dp||dp.t==='pre') continue;
+      const d=addDays(t,i);
+      // On and after a lined-up program's start the app still draws the current one
+      // until that Monday comes, so say what will really run (reported 2026-12-07).
+      if(n&&n.start&&d>=n.start){ days.push(queuedDay(n,d)); continue }
+      const dp=dayPlan(d); if(!dp||dp.t==='pre') continue;
       const o={d,day:dp.short||''}, f=effFmt(d);
       if(f&&HIC[f]){
         o.cond={session:HIC[f].name,kind:TB_CAT[hicTbCat(f)]};
@@ -12561,6 +12565,15 @@ function coachAhead(){
     const P=CPROTO[cprotoKey()];
     return {days,...(P.recommend?{cluster:hicCluster().map(c=>HIC[c.f].name),eSession:HIC[hicE()].name}:{})};
   }catch(e){ return null }
+}
+function queuedDay(n,d){
+  const o={d,from:n.coach?(n.coach.name||'Coach-built plan'):pickName(n)};
+  if(!n.coach){ o.day='starts '+o.from; return o }
+  const base=n.offFirst?addDays(n.start,7):n.start, W=n.coach.weeks||[];
+  if(d<base||!W.length){ o.day='Off (week off)'; return o }
+  const wi=Math.floor((D(d)-D(base))/(7*864e5)), day=((W[wi%W.length]||{}).days||[])[dow(d)];
+  o.day=day&&day.items&&day.items.length?(day.title||'Session'):'Off'; o.week=wi%W.length+1;
+  return o;
 }
 function coachAsk(){
   const q=coach.q.trim(); if(!q||coach.busy) return false;

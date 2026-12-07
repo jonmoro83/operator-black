@@ -738,6 +738,7 @@ The Army manuals are written for soldiers: leave out what is purely military (ta
 1c. MTI'S TRAINING PLANS. The same search also covers the person's MTI membership: every plan on MTI's member site, doc mtip, about 600 of them -- the monthly Operator Sessions, the Greek Hero, Pirate and Virtue series, Busy Operator, selection, school and fitness-test plans, run, ruck, strength and mountain plans -- with each plan's overview and every week's days as written. Cite a plan by the ref given, e.g. [mtip "Busy Operator II · Week 3"]. Use them when asked what an MTI plan prescribes, how MTI would train for a selection, school, test or event, or for a session to borrow. They are another system's programs: do not slot one into the person's Tactical Barbell plan without saying it would replace or change what the app has scheduled, and where a plan and a Tactical Barbell book disagree, follow the book and say the plan differs.
 2. THE APP. The person trains inside Operator Black, and its Guide is supplied under <guide>: how it schedules weeks, picks weights, runs its timers, scores conditioning, and what each setting means. Answer questions about the app from the Guide, and do not describe a feature it does not list.
 3. THE PLAN. The state block below is what the app has actually scheduled and logged. It is authoritative for what the person is doing — never contradict it about their own numbers or dates.
+3a. A PLAN YOU BUILT. state.program names the program running now. When it is a plan the coach built, state.coachPlan holds it week by week (name, summary, the demands it was built for, each week's phase and days), and state.lineup lists what is lined up after the current program, in order, with start dates; a coach-built plan there carries its weeks too. You wrote these plans for this person: read them before answering about "my plan" or "my next cycle", and never say you cannot see one that is here. Before a lined-up program's start, the app still shows the current program.
 3b. THE WEEK AHEAD. state.weekAhead, when present, is the app's own schedule for the next seven days. On Black, each conditioning day carries the session the app recommends from the person's cluster and the reasons, each citing a Tactical Barbell II page; "picked" means the person chose that session over the recommendation. The recommendation already applies the book's rules for choosing HICs. When asked what conditioning to do, start from it: endorse it, or if you suggest something else, say plainly that it differs from the app's pick and why. Name sessions exactly as the app names them.
 4. YOUR OWN REASONING, last. If the books and articles do not cover something, say so plainly — "the books don't address this, so this is my own view" — and then answer. Never present your reasoning as the book's or the article's.
 
@@ -962,8 +963,11 @@ async function coachState(env, user, today, ahead) {
     macroMean: tidy({ protein: gramMean("protein"), carbs: gramMean("carbs"), fat: gramMean("fat") }),
     supplements: suppsFor(plan, logs, days),
     supplementWindow: days.length,
-    template: plan.stempl || "operator",
-    protocol: plan.cproto || "black",
+    template: plan.coachPlan ? "a coach-built plan (see coachPlan)" : plan.stempl || "operator",
+    protocol: plan.coachPlan ? null : plan.cproto || "black",
+    program: plan.programName || null,
+    ...(plan.coachPlan ? { coachPlan: cpBrief(plan.coachPlan) } : {}),
+    ...(lineupOf(plan).length ? { lineup: lineupOf(plan) } : {}),
     startMonday: plan.startMonday || null,
     maxes: plan.maxes || {},
     basis: plan.basis === "tm" ? `training max at ${plan.tmPct || 90}%` : "true 1RM",
@@ -984,6 +988,30 @@ async function coachState(env, user, today, ahead) {
 }
 
 function safeParse(s) { try { return JSON.parse(s) } catch { return null } }
+/* A coach-built plan as the coach reads it back (reported 2026-12-07: the chat could not
+   see the plan it had built, lined up for the next Monday, and answered from the Fighter
+   program it was replacing). One line a week, so sixteen weeks stay a few thousand
+   characters: "W3 Build: Mon Squat day (squat 3x5@75%, bench 3x5@75%); Tue Off; ...". */
+const CP_DAYN = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+function cpBrief(cp) {
+  if (!cp || !Array.isArray(cp.weeks)) return null;
+  const mv = cp.mv || {};
+  const item = (x) => !x ? "" : x.k === "lift" ? `${x.lift}${x.vr ? " (" + x.vr + ")" : ""} ${x.s}x${x.r}@${x.p}%`
+    : x.k === "mv" ? `${(mv[x.id] || {}).name || x.id} ${x.s}x${x.r}@${x.p}% of its own max`
+    : x.k === "cond" ? `${x.fmt}${x.min ? " " + x.min + " min" : ""}`
+    : `${x.name || ""}${x.dose ? " " + x.dose : ""}`;
+  const weeks = cp.weeks.slice(0, 26).map((w, i) => `W${i + 1}${w && w.phase ? " " + w.phase : ""}: ` +
+    ((w && w.days) || []).map((d, j) => `${CP_DAYN[j]} ${d && Array.isArray(d.items) && d.items.length ? `${d.title || "Session"} (${d.items.map(item).filter(Boolean).join(", ")})` : "Off"}`).join("; "));
+  return tidy({ name: cp.name || null, summary: cp.summary || null, weeks: weeks.length, demands: Array.isArray(cp.demands) && cp.demands.length ? cp.demands.map((x) => x.need) : null, plan: weeks.join("\n").slice(0, 16000) });
+}
+// What is lined up after the current program, in order. Only the first has a start date
+// of its own; each after it starts when the one before it ends.
+function lineupOf(plan) {
+  return (Array.isArray(plan.nextPrograms) ? plan.nextPrograms : []).slice(0, 6).map((it, i) => !it ? null
+    : it.off ? { weekOff: true, ...(i === 0 && it.start ? { start: it.start } : {}) }
+    : it.coach ? { coachBuilt: cpBrief(it.coach), ...(it.start ? { start: it.start } : {}) }
+    : tidy({ template: it.stempl || null, protocol: it.cproto || null, cycles: it.cycles || null, start: it.start || null })).filter(Boolean);
+}
 function safeDecode(s) { try { return decodeURIComponent(s) } catch { return "" } }
 function nextDay(d) { return new Date(Date.parse(d) + 86400000).toISOString().slice(0, 10) }
 // Drop empty values rather than sending a shape full of nulls, which reads to a model

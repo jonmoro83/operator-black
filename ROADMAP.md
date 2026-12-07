@@ -46,6 +46,15 @@ check of 2026-10-02, the plyo PDF, interval alert lateness, and alerts with the 
 
 ## Next up
 
+- **The chat coach could not see its own plan (reported 2026-12-07).** Fixed in 3.122. Jon's
+  plan was lined up for 2026-12-14 behind a week off (Block 2, Fighter/Green, started
+  12-07 with an Off insert), and `coachState` sent only `template`/`protocol` and the
+  next seven days (all Off), so the coach said it could not see the plan and answered from
+  Fighter. The state now has `program`, `coachPlan` (via `cpBrief`: one line a week,
+  capped at 16K chars, with demands) and `lineup` (queued programs, coach plans with their
+  weeks, start dates); `template` says "coach-built" while one runs. `coachAhead` gives the
+  lined-up program's days on and after its start (`queuedDay`). Brief 3a: read a plan you
+  built; never say you cannot see one that is there.
 - **Plans start from the goal's physical demands (asked 2026-12-07: the coach should use
   the mountain books "to determine the physical skills needed for the user described
   goals").** Shipped in 3.121. `CP_SYSTEM` now opens with a needs analysis: search how the

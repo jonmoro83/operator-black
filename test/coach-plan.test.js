@@ -356,3 +356,12 @@ test("the draft shows what the goal asks of the body, with its sources", () => {
   x.cpz.draft = sample(2);
   a.doesNotMatch(x.cpzView(), /What your goal asks of you/, "nothing when a plan has none");
 });
+
+test("the week ahead the coach is sent shows a lined-up coach plan's days from its start", () => {
+  const x = app(); x.plan.coachPlan = null; x.bump(); x.setToday("2026-11-04");
+  x.plan.nextPrograms = [{ coach: sample(2), cpMaxWay: {}, start: "2026-11-09" }]; x.bump();
+  const days = x.coachAhead().days;
+  const mon = days.find((o) => o.d === "2026-11-09"), tue = days.find((o) => o.d === "2026-11-10");
+  a.deepEqual(mon, { d: "2026-11-09", from: "Ruck Selection Prep", day: "Strength", week: 1 });
+  a.equal(tue.day, "Ruck intervals"); a.ok(days.find((o) => o.d === "2026-11-04").from === undefined, "before it, the current program");
+});

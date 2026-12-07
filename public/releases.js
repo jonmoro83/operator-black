@@ -6,6 +6,11 @@
 // package.json's version has to match the top entry (a test enforces it, and the deploy
 // tag carries it), so the two move together.
 const RELEASES=[
+  {v:'3.122',date:'2026-12-07',title:"The coach can read the plan it built",items:[
+    "Fixed: the coach chat could not see a plan it had built for you. It was told only the current program's template and the next seven days, so a coach-built plan lined up for next Monday was invisible, and it answered from the program being replaced.",
+    "Now it reads your current program by name, a coach-built plan week by week (running or lined up, with the demands it was built for), and everything lined up after it with start dates.",
+    "When a lined-up plan starts within the next seven days, the week ahead the coach sees shows that plan's days, not the program it replaces.",
+  ]},
   {v:'3.121',date:'2026-12-07',title:"Your plan starts from what your goal demands",items:[
     "Before it writes a single day, the coach now works out what your goal asks of your body. For a trip in the mountains it reads how the activity is actually done: hours on foot, vertical gain, pack weight, terrain, the technical moves. It draws on Freedom of the Hills, the Army's mountaineering and survival manuals and the other books.",
     "The draft opens with \"What your goal asks of you\": three to six demands, each with the reason and the page. The plan is built to train every one, most of all the ones you are furthest from.",

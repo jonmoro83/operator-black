@@ -2656,3 +2656,37 @@ test("the plan coach names what the goal demands of the body, from the books, be
     a.ok(sent.output_config.format.schema.properties.plan.properties.demands, "asked for as structured data");
   } finally { globalThis.fetch = orig }
 });
+
+// Reported 2026-12-07: the chat coach could not see the plan it had built, lined up for the
+// next Monday, and answered from the Fighter program it replaces. It gets the plan now.
+test("the coach's state carries the coach-built plan and what is lined up", async () => {
+  const k = await setupKeys(); const env = await coachEnv();
+  const tok = await mint(k.a);
+  const p = env.DB.docs.find((d) => d.path === "plan/main");
+  const cp = { v: 1, name: "Backcountry Base", summary: "Strength and the aerobic base.", weeks: [cpWeek()], mv: { tbdl: { name: "Trap bar deadlift" } }, demands: [{ need: "Long skinning days", why: "w", src: "foth p1" }] };
+  p.data = JSON.stringify(Object.assign(JSON.parse(p.data), { programName: "Block 2", stempl: "fighter", cproto: "green",
+    nextPrograms: [{ coach: cp, cpMaxWay: {}, start: "2026-12-14" }, { stempl: "operator", cproto: "black" }] }));
+  const orig = globalThis.fetch;
+  globalThis.fetch = fakeAnthropic({ stop_reason: "end_turn", content: [{ type: "text", text: "Rest well." }], usage: {} });
+  try {
+    await call2(env, "coach/daily", { method: "POST", body: JSON.stringify({ today: new Date().toISOString().slice(0, 10) }) }, tok);
+    const state = JSON.parse(globalThis.fetch.calls[0].body.system.match(/<state>(\{[\s\S]*?\})<\/state>/)[1]);
+    a.equal(state.program, "Block 2"); a.equal(state.template, "fighter");
+    a.equal(state.lineup[0].start, "2026-12-14");
+    a.equal(state.lineup[0].coachBuilt.name, "Backcountry Base"); a.deepEqual(state.lineup[0].coachBuilt.demands, ["Long skinning days"]);
+    a.match(state.lineup[0].coachBuilt.plan, /^W1 Build: Mon Strength \(squat 5x5@75%, Trap bar deadlift 3x5@70% of its own max\)/);
+    a.deepEqual(state.lineup[1], { template: "operator", protocol: "black" });
+    // Once it is the program, it is the plan, not the template it replaced.
+    p.data = JSON.stringify(Object.assign(JSON.parse(p.data), { coachPlan: cp, nextPrograms: [] }));
+    env.DB.dailies.length = 0;
+    await call2(env, "coach/daily", { method: "POST", body: JSON.stringify({ today: new Date().toISOString().slice(0, 10) }) }, tok);
+    const s2 = JSON.parse(globalThis.fetch.calls[1].body.system.match(/<state>(\{[\s\S]*?\})<\/state>/)[1]);
+    a.match(s2.template, /coach-built/); a.equal(s2.coachPlan.name, "Backcountry Base"); a.equal(s2.lineup, undefined);
+  } finally { globalThis.fetch = orig }
+});
+
+test("the coach is told to read a plan it built, and never to say it cannot see one", () => {
+  const fs = require("node:fs"), path = require("node:path");
+  const src = fs.readFileSync(path.join(__dirname, "..", "src", "api.js"), "utf8");
+  a.match(src, /3a\. A PLAN YOU BUILT\..*never say you cannot see one that is here/);
+});
