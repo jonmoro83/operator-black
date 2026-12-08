@@ -2690,3 +2690,14 @@ test("the coach is told to read a plan it built, and never to say it cannot see 
   const src = fs.readFileSync(path.join(__dirname, "..", "src", "api.js"), "utf8");
   a.match(src, /3a\. A PLAN YOU BUILT\..*never say you cannot see one that is here/);
 });
+
+// Reported 2026-12-07: a prose draft before the JSON reply rendered as the answer with the
+// raw JSON under it, and the suggestions' Apply buttons never appeared.
+test("the coach's JSON reply is found after a prose draft", async () => {
+  const { replyJson } = await import("../src/api.js");
+  const j = { answer: "Final.", suggestions: [{ title: "t", detail: "d", action: { type: "add_week", kind: "deload" } }] };
+  const r = replyJson("I can't put anything on your calendar {really}. Draft here.\n\n" + JSON.stringify(j));
+  a.deepEqual(r, j);
+  a.deepEqual(replyJson("```json\n" + JSON.stringify(j) + "\n```"), j);
+  a.equal(replyJson("Just prose, no JSON."), null);
+});

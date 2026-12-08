@@ -46,6 +46,11 @@ check of 2026-10-02, the plyo PDF, interval alert lateness, and alerts with the 
 
 ## Next up
 
+- **Raw JSON under a coach answer, no Apply buttons (reported 2026-12-07).** Fixed in 3.127.
+  With the library tool on, the model wrote a prose draft and then its JSON; the text
+  blocks are joined, so `safeParse` failed and the prose-fallback showed everything.
+  `replyJson` tries the whole text, a fenced block, then each `{"answer"` from the last
+  back; used by the chat and the weekly debrief.
 - **One-off sessions from the coach (asked 2026-12-07: "schedule one off sessions between
   plan weeks when there's nothing scheduled").** Shipped in 3.126. A fifth one-tap action,
   `add_session` {date, title, note, items}: lifts (s/r/p), the app's conditioning by Guide

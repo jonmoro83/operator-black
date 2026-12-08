@@ -6,6 +6,9 @@
 // package.json's version has to match the top entry (a test enforces it, and the deploy
 // tag carries it), so the two move together.
 const RELEASES=[
+  {v:'3.127',date:'2026-12-07',title:"Coach replies with their buttons",items:[
+    "Fixed: when the coach wrote a draft before its final reply, the draft showed with the raw reply pasted under it and the suggestions' Apply buttons were missing. The app now finds the reply and shows it with its buttons.",
+  ]},
   {v:'3.126',date:'2026-12-07',title:"One-off sessions from the coach",items:[
     "The coach can now suggest a one-off session for an empty day in the week ahead, such as easy aerobic work in a week off or between plans. Tap Apply and it appears on that day, marked From your coach.",
     "It can hold lifts at a percentage of your max, the app's conditioning sessions, and written items like a Leg Blaster. Remove on the card or Undo takes it away.",

@@ -1001,6 +1001,23 @@ async function coachState(env, user, today, ahead) {
 }
 
 function safeParse(s) { try { return JSON.parse(s) } catch { return null } }
+/* The coach's reply as JSON, wherever it sits in the text. With tools on, the model can
+   write a prose draft before (or between) its searches and the JSON after it; the text
+   blocks are joined, so the whole is not JSON. Reported 2026-12-07: the draft rendered
+   with the raw JSON pasted under it, and the Apply buttons never appeared. Tries the
+   whole text, then without a code fence, then each '{"answer"' from the last back. */
+export function replyJson(text) {
+  const t = String(text || "").trim();
+  const whole = safeParse(t) || safeParse(t.replace(/^```(?:json)?\s*|\s*```$/g, ""));
+  if (whole && typeof whole === "object") return whole;
+  const end = t.lastIndexOf("}");
+  for (let i = t.lastIndexOf("{"); i >= 0 && end > i; i = t.lastIndexOf("{", i - 1)) {
+    if (!/^\{\s*"answer"/.test(t.slice(i, i + 40))) continue;
+    const o = safeParse(t.slice(i, end + 1));
+    if (o && typeof o === "object") return o;
+  }
+  return null;
+}
 /* A coach-built plan as the coach reads it back (reported 2026-12-07: the chat could not
    see the plan it had built, lined up for the next Monday, and answered from the Fighter
    program it was replacing). One line a week, so sixteen weeks stay a few thousand
@@ -1227,7 +1244,7 @@ async function askCoach(request, env, user) {
   }
 
   const text = (data.content || []).filter((c) => c.type === "text").map((c) => c.text).join("").trim();
-  const parsed = safeParse(text) || safeParse(text.replace(/^```(?:json)?\s*|\s*```$/g, "")) || {};
+  const parsed = replyJson(text) || {};
   // Three chances at an answer: the JSON field, then whatever text came back, then
   // nothing -- and nothing is an error, not an empty card. The citations come from our
   // own retrieval, so they render whether or not the model said anything, which is how
@@ -1857,7 +1874,7 @@ async function debriefFor(env, user, now) {
   // next Monday simply tries the next week.
   if (data.stop_reason === "refusal") return { skipped: "refusal" };
   const text = (data.content || []).filter((c) => c.type === "text").map((c) => c.text).join("").trim();
-  const parsed = safeParse(text) || safeParse(text.replace(/^```(?:json)?\s*|\s*```$/g, "")) || {};
+  const parsed = replyJson(text) || {};
   const answer = String(parsed.answer || "").trim() || (/^\s*[`{]/.test(text) ? "" : text);
   if (!answer) return { skipped: "empty answer" };
 
