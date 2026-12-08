@@ -588,6 +588,7 @@ document.getElementById('main').addEventListener('click',e=>{
   if(a==='cpzway'){cpz.way[b.dataset.id]=b.dataset.v;render();return}
   if(a==='cpzwhen'){cpz.when=b.dataset.v;cpz.err='';render();return}
   if(a==='cpzkeepq'){cpz.keepQ=b.dataset.v==='1';render();return}
+  if(a==='exdel'){const d=b.dataset.date;offerUndo('Session removed',snapPlan());mutatePlan(p=>{ if(p.extraDays) delete p.extraDays[d] });return}
   if(a==='cpzkeepcp'){cpz.keepCp=b.dataset.v==='1';render();return}
   if(a==='cpzgoal'){const t=(document.getElementById('cpz-aim')||{}).value||'';if(!t.trim()){cpz.err='Say what you are training for first.';render();return}
     if(t.trim()!==cpz.aim){cpz.aim=t.trim();cpz.talk=[];cpz.draft=null;cpz.q=[]}cpzAsk();return}

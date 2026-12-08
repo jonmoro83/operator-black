@@ -768,13 +768,14 @@ A suggestion may carry an "action" that the app shows as an Apply button. Tappin
 - {"type": "next_max", "lift": "squat", "choice": "hold"} or "choice": "reduce": sets that lift's max for the next cycle to the current one (hold) or 5% under it (reduce). lift is one of squat, bench, dead, ohp, pull, wpu. There is no action for raising a max: that is the end-of-cycle review's job.
 - {"type": "add_accessory", "slot": "rdelt"}: adds that accessory job to a training day. slot is one of state.accessorySlots.
 - {"type": "set_conditioning", "format": "Apex Hills"}: sets their next conditioning session to that format, named exactly as the Guide names it.
+- {"type": "add_session", "date": "2026-12-09", "title": "Easy aerobic", "note": "", "items": [{"k": "cond", "format": "LISS", "min": 45}, {"k": "lift", "lift": "squat", "s": 3, "r": 5, "p": 65}, {"k": "txt", "name": "Leg Blaster", "dose": "2 rounds"}]}: puts a one-off session on a day with nothing scheduled -- a day state.weekAhead shows as Off, in the next seven days. Items are lifts (sets, reps, percent of the max), the app's conditioning sessions named exactly as the Guide names them, with minutes, and written items. Never on a day that has a session. A week off is rest the books prescribe: add to one only when they ask for something to do, keep it easy, and say so.
 
 Reply with JSON only, no other text:
 {"answer": "markdown, a few short paragraphs", "suggestions": [{"title": "short imperative", "detail": "one or two sentences", "action": {"type": "add_week", "kind": "deload"}}]}
 "action" is optional. Leave suggestions empty if you have none worth acting on. Never pad it.`;
 
 /* What a suggestion is allowed to carry. The model's JSON is not trusted with a plan:
-   an action is one of four shapes, every field checked against a short list or a short
+   an action is one of five shapes, every field checked against a short list or a short
    pattern, and anything else is dropped so the suggestion falls back to being text. The
    page checks again against the live plan before it offers a button, and what the
    button says it will change is the page's sentence, never the model's. */
@@ -785,6 +786,18 @@ function cleanAction(a) {
   if (a.type === "next_max" && ACT_LIFTS.includes(a.lift) && (a.choice === "hold" || a.choice === "reduce")) return { type: "next_max", lift: a.lift, choice: a.choice };
   if (a.type === "add_accessory" && Object.prototype.hasOwnProperty.call(ASLOT_NAMES, a.slot)) return { type: "add_accessory", slot: a.slot };
   if (a.type === "set_conditioning" && typeof a.format === "string" && /^[\w \u2019'&+:.,#/()-]{2,60}$/.test(a.format.trim())) return { type: "set_conditioning", format: a.format.trim() };
+  if (a.type === "add_session" && /^\d{4}-\d{2}-\d{2}$/.test(String(a.date)) && Array.isArray(a.items)) {
+    const int = (x, lo, hi) => Number.isInteger(+x) && +x >= lo && +x <= hi, items = [];
+    for (const x of a.items.slice(0, 8)) {
+      if (!x || typeof x !== "object") return null;
+      if (x.k === "lift" && ACT_LIFTS.includes(x.lift) && int(x.s, 1, 30) && int(x.r, 1, 30) && +x.p > 0 && +x.p <= 110) items.push({ k: "lift", lift: x.lift, s: +x.s, r: +x.r, p: Math.round(+x.p * 10) / 10 });
+      else if (x.k === "cond" && typeof x.format === "string" && /^[\w \u2019'&+:.,#/()-]{2,60}$/.test(x.format.trim())) items.push({ k: "cond", format: x.format.trim(), ...(int(x.min, 1, 600) ? { min: +x.min } : {}) });
+      else if (x.k === "txt" && String(x.name || "").trim()) items.push({ k: "txt", name: String(x.name).trim().slice(0, 100), ...(x.dose ? { dose: String(x.dose).slice(0, 60) } : {}) });
+      else return null;
+    }
+    if (!items.length) return null;
+    return { type: "add_session", date: String(a.date), title: String(a.title || "").trim().slice(0, 40), ...(String(a.note || "").trim() ? { note: String(a.note).trim().slice(0, 240) } : {}), items };
+  }
   return null;
 }
 export function cleanSuggestions(list, max) {

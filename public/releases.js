@@ -6,6 +6,11 @@
 // package.json's version has to match the top entry (a test enforces it, and the deploy
 // tag carries it), so the two move together.
 const RELEASES=[
+  {v:'3.126',date:'2026-12-07',title:"One-off sessions from the coach",items:[
+    "The coach can now suggest a one-off session for an empty day in the week ahead, such as easy aerobic work in a week off or between plans. Tap Apply and it appears on that day, marked From your coach.",
+    "It can hold lifts at a percentage of your max, the app's conditioning sessions, and written items like a Leg Blaster. Remove on the card or Undo takes it away.",
+    "It only goes on a day with nothing scheduled, and if a session is later moved onto that day, the session wins.",
+  ]},
   {v:'3.125',date:'2026-12-07',title:"A new coach plan replaces the old one",items:[
     "When you make a coach-built plan active and an earlier one is already lined up, the new plan now replaces it unless you choose Run both. Before, the earlier plan stayed lined up and ran after the new one.",
     "Book and MTI programs lined up after it are still yours to keep or clear, as before.",

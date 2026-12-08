@@ -46,6 +46,16 @@ check of 2026-10-02, the plyo PDF, interval alert lateness, and alerts with the 
 
 ## Next up
 
+- **One-off sessions from the coach (asked 2026-12-07: "schedule one off sessions between
+  plan weeks when there's nothing scheduled").** Shipped in 3.126. A fifth one-tap action,
+  `add_session` {date, title, note, items}: lifts (s/r/p), the app's conditioning by Guide
+  name, written items. Checked by `cleanAction` and again by `coachAct` (in the next seven
+  days, day empty, read inside `withFuture` for a lined-up program). Stored in
+  `plan.extraDays[date]` (a PREF_KEY, so it survives a program change); `dayPlan` draws it
+  through `cpSlotOf` only when `dayPlans` is empty, so a session moved there wins.
+  `cpLiftItem`/`dayRx` read it for weights; `exBusy` guards the recursion. The card says
+  "From your coach" with Remove; the week-ahead marks it `oneOff`. The brief says a week
+  off is prescribed rest: add only when asked, and keep it easy.
 - **Two coach plans lined up (reported 2026-12-07).** Fixed in 3.125. Jon revised his plan and
   made the no-jump version active with "Keep them after this plan", so the first version
   stayed queued behind it. Making a coach plan active now replaces any earlier coach plan

@@ -44,7 +44,7 @@ function varOf(k,date){
   const o=((logs[d]||{}).var||{})[k];
   if(varsOf(k)[o]) return o;
   // A coach-built day can name the variant, as a one-day swap does.
-  const ci=wk&&wk.kind==='coach'?cpLiftItem(d,k):null;
+  const ci=wk?cpLiftItem(d,k):null;
   return ci&&ci.vr&&varsOf(k)[ci.vr]?ci.vr:bv;
 }
 /* A date argument is optional everywhere it appears, so `fn(k)` and `arr.map(fn)` look

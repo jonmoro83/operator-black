@@ -2,7 +2,7 @@
 "use strict";
 // Stamped by build.js from public/releases.js: the newest release, and the address the
 // What's new page loads the notes from. Do not edit here.
-const APP_VERSION="3.125", RELEASES_SRC="/releases.js?b=b0b33510b5";
+const APP_VERSION="3.126", RELEASES_SRC="/releases.js?b=dc4e0852ca";
 /* ---------------- program templates ----------------
 Two independent choices, which is how the books actually present it. TB II's sample weeks
 are headed "Black + Zulu", "Black + Operator", "Black + Fighter": the strength template
@@ -3088,7 +3088,7 @@ function varOf(k,date){
   const o=((logs[d]||{}).var||{})[k];
   if(varsOf(k)[o]) return o;
   // A coach-built day can name the variant, as a one-day swap does.
-  const ci=wk&&wk.kind==='coach'?cpLiftItem(d,k):null;
+  const ci=wk?cpLiftItem(d,k):null;
   return ci&&ci.vr&&varsOf(k)[ci.vr]?ci.vr:bv;
 }
 /* A date argument is optional everywhere it appears, so `fn(k)` and `arr.map(fn)` look
@@ -3354,7 +3354,7 @@ function maxFor(c){
    (`wk.tpl`), and a template's own table is a pure function of the week number, so
    history stays reproducible without storing a prescription per day. */
 function dayRx(wk,k,date){
-  if(wk.kind==='coach') return cpRx(wk,k,date);
+  if(wk.kind==='coach'||(exDayOn(date)&&cpLiftItem(date,k))) return cpRx(wk,k,date);
   const T=STEMPL[wk.tpl]||stemplOf();
   // `day` is set only by composeSlot, so only a composed week can reach the table. A
   // deload, a retest or a Base Building week writes its own layout and keeps its own
@@ -3660,7 +3660,8 @@ function weekAt(monday){ const i=idxOf(monday); if(i<0) return null; return week
 function dayPlan(date){
   const wk=weekOf(date); if(!wk) return {t:'pre'};
   const all=dayPlans(date);
-  let dp=all.length?all[0]:{t:'off',short:'Off'};
+  const ex=all.length?null:exDayOn(date);
+  let dp=all.length?all[0]:ex?Object.assign(cpSlotOf(ex),{extra:true}):{t:'off',short:'Off'};
   if(all.length>1) dp=Object.assign({},dp,{more:all.slice(1),short:all.map(x=>x.short||'Session').join(' + ')});
   else if(all.length===1&&dp.moved) dp=Object.assign({},dp,{short:dp.short||'Session'});
   const pn=weekHasPlyo(wk)?plyoDows(mondayOf(date)).indexOf(dow(date)):-1;
@@ -5115,8 +5116,9 @@ function cpCheck(cp){
    conditioning after it ("Then, conditioning"), and a conditioning day on its own, so a
    coach-built day becomes one of those, carrying its movements and written items in
    `cp` for the card that lists them. */
-function cpSlot(date,wk,d){
-  const day=cpDayOf(wk,d); if(!day) return {t:'off',short:'Off'};
+function cpSlot(date,wk,d){ return cpSlotOf(cpDayOf(wk,d)) }
+function cpSlotOf(day){
+  if(!day) return {t:'off',short:'Off'};
   const its=day.items, lifts=[...new Set(its.filter(x=>x.k==='lift').map(x=>x.lift))];
   const cond=its.find(x=>x.k==='cond'), rest=its.filter(x=>x.k==='mv'||x.k==='txt');
   const short=String(day.title||'').trim()||(lifts.length?'Strength':cond?'Conditioning':'Session');
@@ -5133,8 +5135,8 @@ function cpSlot(date,wk,d){
 }
 // The lift item behind a lift on a coach day: what rx() prescribes from.
 function cpLiftItem(date,k){
-  const c=cpDate(date); if(!c||!c.day) return null;
-  return c.day.items.find(x=>x.k==='lift'&&x.lift===k)||null;
+  const c=cpDate(date), day=(c&&c.day)||exDayOn(date); if(!day) return null;
+  return day.items.find(x=>x.k==='lift'&&x.lift===k)||null;
 }
 function cpRx(wk,k,date){
   const it=cpLiftItem(date,k);
@@ -5194,9 +5196,11 @@ function cpCard(dp){
     }
     h+=`</div></div>`;
   }
-  const head=dp.t==='cp'?`<div class="lift-h"><h3>${esc(c.title)}</h3><span class="chip blue">Coach-built</span></div>`:`<h3>Also today</h3>`;
-  if(!h&&!c.note&&!c.src) return '';
-  return `<div class="card">${head}${c.note?`<p class="small" style="margin:0">${esc(c.note)}</p>`:''}${h}${c.src?`<div class="small muted mono">${esc(c.src)}</div>`:''}</div>`;
+  const chip=dp.extra?'From your coach':'Coach-built';
+  const head=dp.t==='cp'||dp.extra?`<div class="lift-h"><h3>${esc(c.title)}</h3><span class="chip blue">${chip}</span></div>`:`<h3>Also today</h3>`;
+  const rm=dp.extra&&!viewing?`<div class="row between"><span class="small muted">A one-off your coach added to a day with nothing scheduled.</span><button class="btn sm ghost" data-act="exdel" data-date="${esc(sel)}">Remove</button></div>`:'';
+  if(!h&&!c.note&&!c.src&&!rm) return '';
+  return `<div class="card">${head}${c.note?`<p class="small" style="margin:0">${esc(c.note)}</p>`:''}${h}${c.src?`<div class="small muted mono">${esc(c.src)}</div>`:''}${rm}</div>`;
 }
 
 /* Swapping a lift's variant across a coach-built plan. Asked 2026-12-07: "I don't see an
@@ -5260,6 +5264,20 @@ function cpSwapScope(k,date){
   const ds=cpLiftDays(plan.coachPlan,k), slot=slotOf(date), vals=Object.values(ds);
   if(vals.length>1&&vals.every(x=>x===v)) return 'plan';
   return ds[slot]===v?'dow':'coach';
+}
+
+/* One-off sessions from the coach. Asked 2026-12-07: "give the coach the ability to
+   schedule one off sessions between plan weeks when there's nothing scheduled". A day in
+   plan.extraDays (by date) is a coach-built day of its own -- lifts at a percentage of the
+   max, the app's conditioning sessions, written items -- and it only shows on a day with
+   nothing else scheduled, so it can never crowd out the program. The coach suggests it;
+   the person's Apply puts it there, and Remove or Undo takes it away. Kept through a
+   program change (PREF_KEYS), because a date is a date whichever program it falls in. */
+let exBusy=null;   // the date being checked: the scheduler may ask about it while it decides
+function exDayOn(date){
+  const x=(plan.extraDays||{})[date];
+  if(!x||!Array.isArray(x.items)||!x.items.length||exBusy===date) return null;
+  exBusy=date; try{ return dayPlans(date).length?null:x } finally{ exBusy=null }
 }
 
 /* ---------------- persistence ---------------- */
@@ -10914,7 +10932,7 @@ async function exportCsv(which){
 // Logs are stored by date and programs never overlap, so a program is just a start
 // date plus its plan. Archiving copies the current plan (frozen weeks, maxes, reviews
 // included) into programs/<id> with an end date; nothing about the logs changes.
-const PREF_KEYS=['cpMax','cpDone','coachDaily','coachDebrief','unit','bar','bodyweight','lift3Name','machineNote','l3','acc','basis','tmPct','round','waves','inc','deloadEvery','testEvery','deload','goal','sleepTarget','proteinPerLb','rest','cardio','ivRounds','ivFree','cal','accSlots','accPick','accCustom','accRest','accRestBy','accSwitch','accSwitchBy','supps','suppCustom','warmRoutine','warmCustom','progPath','stempl','cproto','oms','programGoals','hicCluster','hicE','kit'];
+const PREF_KEYS=['cpMax','cpDone','extraDays','coachDaily','coachDebrief','unit','bar','bodyweight','lift3Name','machineNote','l3','acc','basis','tmPct','round','waves','inc','deloadEvery','testEvery','deload','goal','sleepTarget','proteinPerLb','rest','cardio','ivRounds','ivFree','cal','accSlots','accPick','accCustom','accRest','accRestBy','accSwitch','accSwitchBy','supps','suppCustom','warmRoutine','warmCustom','progPath','stempl','cproto','oms','programGoals','hicCluster','hicE','kit'];
 let newProg=null;
 // "Next deload: Mon 12/28 (after Cycle 2)" from the live calendar
 function nextScheduled(kind){
@@ -12146,7 +12164,7 @@ function vGuideHtml(){
   <div class="card guide"><h3>What the app works out for you</h3>
   <p><b>The end-of-cycle review.</b> At the end of every block each lift gets a suggested next max \u2014 lower 5%, hold, the standard increase, or a bigger jump \u2014 from your grinders, missed sets, per-set effort on the heavy weeks, average readiness and any pain logged. It shows the arithmetic it used, and nothing is applied until you approve it, lift by lift.</p>
   <p><b>The coach’s message for the day</b> sits at the top of Today: a few lines about what today’s session is for, something you did recently, or how far off your goal is. It is written once a day from your log, and can be turned off in Setup.</p>
-  <p><b>A plan the coach builds for you</b> starts from Choose: <b>Have the coach build my plan</b>. Say what you are training for; the coach asks what it needs, works out what the goal asks of your body (for the mountains, from <i>Freedom of the Hills</i>, the Army's mountaineering and survival manuals and the others: hours on foot, pack weight, terrain, technical moves), lists those demands at the top of the draft with their sources, then writes a plan day by day that trains each of them, from the books and MTI's plans, using the app's lifts at a percentage of your max and its conditioning sessions. Read it, say what you would change, and it revises the draft. Nothing is scheduled until <b>Make it active</b>, where the coach asks when to start: <b>right away</b> (this week; your current program stops and is kept in your history), <b>next Monday</b> or <b>a date you choose</b> (your current program runs until then and stops there), or <b>when your current program ends</b> (nothing is replaced). Programs already lined up after it stay behind the plan, or you can clear them. To swap a lift for a variant (front squat for high-bar, say), pick it under <b>This session</b> on the lift card and choose <b>Every Friday</b> or <b>Whole plan</b> under <b>This plan</b>, or use <b>Your coach-built plan</b> in Setup, which also works on a plan that is lined up. The weight is scaled from the main lift\u2019s max, and weeks already trained stay as they were. A different lift altogether is a revision for the coach.</p>
+  <p><b>A plan the coach builds for you</b> starts from Choose: <b>Have the coach build my plan</b>. Say what you are training for; the coach asks what it needs, works out what the goal asks of your body (for the mountains, from <i>Freedom of the Hills</i>, the Army's mountaineering and survival manuals and the others: hours on foot, pack weight, terrain, technical moves), lists those demands at the top of the draft with their sources, then writes a plan day by day that trains each of them, from the books and MTI's plans, using the app's lifts at a percentage of your max and its conditioning sessions. Read it, say what you would change, and it revises the draft. Nothing is scheduled until <b>Make it active</b>, where the coach asks when to start: <b>right away</b> (this week; your current program stops and is kept in your history), <b>next Monday</b> or <b>a date you choose</b> (your current program runs until then and stops there), or <b>when your current program ends</b> (nothing is replaced). Programs already lined up after it stay behind the plan, or you can clear them. To swap a lift for a variant (front squat for high-bar, say), pick it under <b>This session</b> on the lift card and choose <b>Every Friday</b> or <b>Whole plan</b> under <b>This plan</b>, or use <b>Your coach-built plan</b> in Setup, which also works on a plan that is lined up. The weight is scaled from the main lift\u2019s max, and weeks already trained stay as they were. A different lift altogether is a revision for the coach.</p><p>The coach can also suggest a <b>one-off session</b> for a day with nothing scheduled in the week ahead, such as an easy aerobic day in a week off. Tap <b>Apply</b> and it shows on that day marked <b>From your coach</b>, with <b>Remove</b> to take it away. It never goes on a day that already has a session, and if a session is later moved onto that day, the session wins.</p>
   <p><b>The weekly debrief</b> arrives on a Monday and reads the week you have just finished: what you did, what you missed, and what is worth noticing before you repeat it. It only suggests: on a Tactical Barbell or MTI program, any change is yours to make. On a plan the coach built for you, it is a <b>weekly review</b> instead, written the first time you open Today in a new week: the coach reads last week against the plan and, when your log gives a reason (missed sessions, sets grinding, poor sleep, soreness), adjusts the next two weeks itself. The review lists every change, the days already behind you stay as they were, and <b>Undo these changes</b> puts the plan back. <b>The end-of-cycle report</b> takes the whole block, and the <b>six-month report</b> puts where you are now against where you were half a year ago.</p>
   <p><b>The coach</b> answers questions about your own log and can quote the books at you. It only ever suggests. A few suggestions come with an <b>Apply</b> button: a deload or retest week from next Monday, next cycle\u2019s max for a lift held or lowered 5%, an accessory job added to a training day, or your next conditioning session\u2019s format. The button says exactly what it will change, nothing happens until you tap it, and Undo follows. It never raises a max. <b>Earlier conversations</b>, at the bottom of Coach, is everything it has told you, by date.</p>
   <p><b>Status</b> is the same thing without the words \u2014 position in the cycle, adherence, strength and conditioning trends, bodyweight and the burn estimate, personal records, the climbing total, your pull-up rung and your benchmark.</p></div>
@@ -12646,7 +12664,7 @@ function coachAhead(){
       // until that Monday comes, so say what will really run (reported 2026-12-07).
       if(n&&n.start&&d>=n.start){ days.push(queuedDay(n,d)); continue }
       const dp=dayPlan(d); if(!dp||dp.t==='pre') continue;
-      const o={d,day:dp.short||''}, f=effFmt(d);
+      const o=Object.assign({d,day:dp.short||''},dp.extra?{oneOff:'added from a coach suggestion'}:{}), f=effFmt(d);
       if(f&&HIC[f]){
         o.cond={session:HIC[f].name,kind:TB_CAT[hicTbCat(f)]};
         const R=dp.rec;
@@ -12897,6 +12915,26 @@ function coachAct(act){
     if(!date||effFmt(date)===key) return null;
     return {text:`sets ${date===t?'today':fmtD(date,true)}\u2019s conditioning to ${HIC[key].name}`,
       run:()=>{ offerUndo('Conditioning set to '+HIC[key].name,snapLog(date)); if(!(lg(date).hic||{}).mod) setLog(date,'hic.mod',modOf(date)); setLog(date,'hic.format',key); render() }};
+  }
+  /* A one-off session on a day with nothing scheduled (asked 2026-12-07). Within the week
+     ahead the coach was shown, on a day that is still empty -- in the program lined up
+     for it, if that is where the date falls -- and only lifts, the app's conditioning
+     sessions and written items, so the day draws like a coach-built one. */
+  if(act.type==='add_session'){
+    const d=String(act.date||''); if(!/^\d{4}-\d{2}-\d{2}$/.test(d)||d<t||d>addDays(t,6)) return null;
+    if((plan.extraDays||{})[d]) return null;
+    const free=withFuture(d,()=>!!weekOf(d)&&!dayPlans(d).length); if(!free) return null;
+    const items=[];
+    for(const x of Array.isArray(act.items)?act.items:[]){
+      if(x.k==='lift'&&LK.includes(x.lift)&&+x.s>=1&&+x.r>=1&&+x.p>0&&+x.p<=110&&!items.some(y=>y.k==='lift'&&y.lift===x.lift)) items.push({k:'lift',lift:x.lift,s:+x.s,r:+x.r,p:+x.p});
+      else if(x.k==='cond'){ const want=String(x.format||'').toLowerCase().replace(/[\u2019']/g,''), key=Object.keys(HIC).find(k=>HIC[k].name.toLowerCase().replace(/[\u2019']/g,'')===want); if(!key) return null; items.push(Object.assign({k:'cond',fmt:key},+x.min>0?{min:+x.min}:{})) }
+      else if(x.k==='txt'&&String(x.name||'').trim()) items.push(Object.assign({k:'txt',name:String(x.name).trim()},x.dose?{dose:String(x.dose)}:{}));
+      else return null;
+    }
+    if(!items.length) return null;
+    const title=String(act.title||'').trim()||'Session';
+    return {text:`adds \u201c${title}\u201d on ${fmtD(d,true)}, a day with nothing scheduled`,
+      run:()=>{ offerUndo('Session added',snapPlan()); mutatePlan(p=>{ p.extraDays=Object.assign({},p.extraDays,{[d]:Object.assign({title,src:'Coach',items},act.note?{note:String(act.note)}:{})}) }) }};
   }
   return null;
 }
@@ -14118,6 +14156,7 @@ document.getElementById('main').addEventListener('click',e=>{
   if(a==='cpzway'){cpz.way[b.dataset.id]=b.dataset.v;render();return}
   if(a==='cpzwhen'){cpz.when=b.dataset.v;cpz.err='';render();return}
   if(a==='cpzkeepq'){cpz.keepQ=b.dataset.v==='1';render();return}
+  if(a==='exdel'){const d=b.dataset.date;offerUndo('Session removed',snapPlan());mutatePlan(p=>{ if(p.extraDays) delete p.extraDays[d] });return}
   if(a==='cpzkeepcp'){cpz.keepCp=b.dataset.v==='1';render();return}
   if(a==='cpzgoal'){const t=(document.getElementById('cpz-aim')||{}).value||'';if(!t.trim()){cpz.err='Say what you are training for first.';render();return}
     if(t.trim()!==cpz.aim){cpz.aim=t.trim();cpz.talk=[];cpz.draft=null;cpz.q=[]}cpzAsk();return}

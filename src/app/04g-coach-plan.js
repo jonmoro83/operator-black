@@ -86,8 +86,9 @@ function cpCheck(cp){
    conditioning after it ("Then, conditioning"), and a conditioning day on its own, so a
    coach-built day becomes one of those, carrying its movements and written items in
    `cp` for the card that lists them. */
-function cpSlot(date,wk,d){
-  const day=cpDayOf(wk,d); if(!day) return {t:'off',short:'Off'};
+function cpSlot(date,wk,d){ return cpSlotOf(cpDayOf(wk,d)) }
+function cpSlotOf(day){
+  if(!day) return {t:'off',short:'Off'};
   const its=day.items, lifts=[...new Set(its.filter(x=>x.k==='lift').map(x=>x.lift))];
   const cond=its.find(x=>x.k==='cond'), rest=its.filter(x=>x.k==='mv'||x.k==='txt');
   const short=String(day.title||'').trim()||(lifts.length?'Strength':cond?'Conditioning':'Session');
@@ -104,8 +105,8 @@ function cpSlot(date,wk,d){
 }
 // The lift item behind a lift on a coach day: what rx() prescribes from.
 function cpLiftItem(date,k){
-  const c=cpDate(date); if(!c||!c.day) return null;
-  return c.day.items.find(x=>x.k==='lift'&&x.lift===k)||null;
+  const c=cpDate(date), day=(c&&c.day)||exDayOn(date); if(!day) return null;
+  return day.items.find(x=>x.k==='lift'&&x.lift===k)||null;
 }
 function cpRx(wk,k,date){
   const it=cpLiftItem(date,k);
@@ -165,9 +166,11 @@ function cpCard(dp){
     }
     h+=`</div></div>`;
   }
-  const head=dp.t==='cp'?`<div class="lift-h"><h3>${esc(c.title)}</h3><span class="chip blue">Coach-built</span></div>`:`<h3>Also today</h3>`;
-  if(!h&&!c.note&&!c.src) return '';
-  return `<div class="card">${head}${c.note?`<p class="small" style="margin:0">${esc(c.note)}</p>`:''}${h}${c.src?`<div class="small muted mono">${esc(c.src)}</div>`:''}</div>`;
+  const chip=dp.extra?'From your coach':'Coach-built';
+  const head=dp.t==='cp'||dp.extra?`<div class="lift-h"><h3>${esc(c.title)}</h3><span class="chip blue">${chip}</span></div>`:`<h3>Also today</h3>`;
+  const rm=dp.extra&&!viewing?`<div class="row between"><span class="small muted">A one-off your coach added to a day with nothing scheduled.</span><button class="btn sm ghost" data-act="exdel" data-date="${esc(sel)}">Remove</button></div>`:'';
+  if(!h&&!c.note&&!c.src&&!rm) return '';
+  return `<div class="card">${head}${c.note?`<p class="small" style="margin:0">${esc(c.note)}</p>`:''}${h}${c.src?`<div class="small muted mono">${esc(c.src)}</div>`:''}${rm}</div>`;
 }
 
 /* Swapping a lift's variant across a coach-built plan. Asked 2026-12-07: "I don't see an
@@ -231,4 +234,18 @@ function cpSwapScope(k,date){
   const ds=cpLiftDays(plan.coachPlan,k), slot=slotOf(date), vals=Object.values(ds);
   if(vals.length>1&&vals.every(x=>x===v)) return 'plan';
   return ds[slot]===v?'dow':'coach';
+}
+
+/* One-off sessions from the coach. Asked 2026-12-07: "give the coach the ability to
+   schedule one off sessions between plan weeks when there's nothing scheduled". A day in
+   plan.extraDays (by date) is a coach-built day of its own -- lifts at a percentage of the
+   max, the app's conditioning sessions, written items -- and it only shows on a day with
+   nothing else scheduled, so it can never crowd out the program. The coach suggests it;
+   the person's Apply puts it there, and Remove or Undo takes it away. Kept through a
+   program change (PREF_KEYS), because a date is a date whichever program it falls in. */
+let exBusy=null;   // the date being checked: the scheduler may ask about it while it decides
+function exDayOn(date){
+  const x=(plan.extraDays||{})[date];
+  if(!x||!Array.isArray(x.items)||!x.items.length||exBusy===date) return null;
+  exBusy=date; try{ return dayPlans(date).length?null:x } finally{ exBusy=null }
 }

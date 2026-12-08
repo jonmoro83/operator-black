@@ -167,7 +167,7 @@ function maxFor(c){
    (`wk.tpl`), and a template's own table is a pure function of the week number, so
    history stays reproducible without storing a prescription per day. */
 function dayRx(wk,k,date){
-  if(wk.kind==='coach') return cpRx(wk,k,date);
+  if(wk.kind==='coach'||(exDayOn(date)&&cpLiftItem(date,k))) return cpRx(wk,k,date);
   const T=STEMPL[wk.tpl]||stemplOf();
   // `day` is set only by composeSlot, so only a composed week can reach the table. A
   // deload, a retest or a Base Building week writes its own layout and keeps its own
@@ -473,7 +473,8 @@ function weekAt(monday){ const i=idxOf(monday); if(i<0) return null; return week
 function dayPlan(date){
   const wk=weekOf(date); if(!wk) return {t:'pre'};
   const all=dayPlans(date);
-  let dp=all.length?all[0]:{t:'off',short:'Off'};
+  const ex=all.length?null:exDayOn(date);
+  let dp=all.length?all[0]:ex?Object.assign(cpSlotOf(ex),{extra:true}):{t:'off',short:'Off'};
   if(all.length>1) dp=Object.assign({},dp,{more:all.slice(1),short:all.map(x=>x.short||'Session').join(' + ')});
   else if(all.length===1&&dp.moved) dp=Object.assign({},dp,{short:dp.short||'Session'});
   const pn=weekHasPlyo(wk)?plyoDows(mondayOf(date)).indexOf(dow(date)):-1;

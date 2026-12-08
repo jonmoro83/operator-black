@@ -448,3 +448,34 @@ test("making a coach plan active replaces an earlier coach plan lined up, unless
   x.cpz.when = "next"; x.cpz.keepCp = true; a.ok(x.cpzGo());
   a.deepEqual(x.plan.nextPrograms.map((q) => q.coach.name), ["Ruck Selection Prep", "First draft"]);
 });
+
+/* One-off sessions from the coach (asked 2026-12-07: "give the coach the ability to
+   schedule one off sessions between plan weeks when there's nothing scheduled"). A
+   suggestion's Apply puts it in plan.extraDays; it shows only on a day with nothing else. */
+test("the coach can add a one-off session to an empty day, and only an empty day", () => {
+  const x = app(); x.setToday("2026-10-12");                  // week 2 of the sample plan
+  const ds = [0, 1, 2, 3, 4, 5, 6].map((i) => x.addDays("2026-10-12", i));
+  const off = ds.find((d) => !x.dayPlans(d).length), busy = ds.find((d) => x.dayPlans(d).length);
+  a.ok(off && busy, "the week has an empty day and a busy one");
+  const act = { type: "add_session", date: off, title: "Easy aerobic", items: [{ k: "cond", format: "LISS", min: 40 }, { k: "lift", lift: "squat", s: 3, r: 5, p: 60 }, { k: "txt", name: "Leg Blaster", dose: "2 rounds" }] };
+  a.equal(x.coachAct(Object.assign({}, act, { date: busy })), null, "never on a day with a session");
+  a.equal(x.coachAct(Object.assign({}, act, { date: "2026-12-30" })), null, "only in the week ahead");
+  a.equal(x.coachAct(Object.assign({}, act, { items: [{ k: "cond", format: "Not a session" }] })), null);
+  const c = x.coachAct(act); a.match(c.text, /adds \u201cEasy aerobic\u201d on .*a day with nothing scheduled/);
+  c.run();
+  const dp = x.dayPlan(off); a.ok(dp.extra); a.equal(dp.t, "lift");
+  a.equal(x.rx(x.weekOf(off), "squat", off).w, x.rnd(0.6 * 300, 5), "60% of the 300 squat");
+  x.sel = off; a.match(x.cpCard(dp), /From your coach/); a.match(x.cpCard(dp), /data-act="exdel"/);
+  a.equal(x.coachAct(act), null, "not twice");
+  // A session moved onto the day takes it back; the one-off steps aside.
+  x.plan.extraDays[busy] = x.plan.extraDays[off]; x.bump();
+  a.ok(!x.dayPlan(busy).extra, "a scheduled day keeps its own session");
+});
+
+test("the server keeps a one-off session's shape and drops anything else", async () => {
+  const { cleanSuggestions } = await import("../src/api.js");
+  const [s] = cleanSuggestions([{ title: "t", detail: "d", action: { type: "add_session", date: "2026-12-09", title: "Easy", items: [{ k: "cond", format: "LISS", min: 45 }, { k: "lift", lift: "squat", s: 3, r: 5, p: 65 }] } }], 4);
+  a.deepEqual(s.action, { type: "add_session", date: "2026-12-09", title: "Easy", items: [{ k: "cond", format: "LISS", min: 45 }, { k: "lift", lift: "squat", s: 3, r: 5, p: 65 }] });
+  const [b] = cleanSuggestions([{ title: "t", action: { type: "add_session", date: "2026-12-09", items: [{ k: "lift", lift: "curl", s: 3, r: 5, p: 65 }] } }], 4);
+  a.equal(b.action, undefined, "an unknown lift drops the action");
+});

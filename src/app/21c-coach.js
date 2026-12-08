@@ -26,7 +26,7 @@ function coachAhead(){
       // until that Monday comes, so say what will really run (reported 2026-12-07).
       if(n&&n.start&&d>=n.start){ days.push(queuedDay(n,d)); continue }
       const dp=dayPlan(d); if(!dp||dp.t==='pre') continue;
-      const o={d,day:dp.short||''}, f=effFmt(d);
+      const o=Object.assign({d,day:dp.short||''},dp.extra?{oneOff:'added from a coach suggestion'}:{}), f=effFmt(d);
       if(f&&HIC[f]){
         o.cond={session:HIC[f].name,kind:TB_CAT[hicTbCat(f)]};
         const R=dp.rec;
@@ -277,6 +277,26 @@ function coachAct(act){
     if(!date||effFmt(date)===key) return null;
     return {text:`sets ${date===t?'today':fmtD(date,true)}\u2019s conditioning to ${HIC[key].name}`,
       run:()=>{ offerUndo('Conditioning set to '+HIC[key].name,snapLog(date)); if(!(lg(date).hic||{}).mod) setLog(date,'hic.mod',modOf(date)); setLog(date,'hic.format',key); render() }};
+  }
+  /* A one-off session on a day with nothing scheduled (asked 2026-12-07). Within the week
+     ahead the coach was shown, on a day that is still empty -- in the program lined up
+     for it, if that is where the date falls -- and only lifts, the app's conditioning
+     sessions and written items, so the day draws like a coach-built one. */
+  if(act.type==='add_session'){
+    const d=String(act.date||''); if(!/^\d{4}-\d{2}-\d{2}$/.test(d)||d<t||d>addDays(t,6)) return null;
+    if((plan.extraDays||{})[d]) return null;
+    const free=withFuture(d,()=>!!weekOf(d)&&!dayPlans(d).length); if(!free) return null;
+    const items=[];
+    for(const x of Array.isArray(act.items)?act.items:[]){
+      if(x.k==='lift'&&LK.includes(x.lift)&&+x.s>=1&&+x.r>=1&&+x.p>0&&+x.p<=110&&!items.some(y=>y.k==='lift'&&y.lift===x.lift)) items.push({k:'lift',lift:x.lift,s:+x.s,r:+x.r,p:+x.p});
+      else if(x.k==='cond'){ const want=String(x.format||'').toLowerCase().replace(/[\u2019']/g,''), key=Object.keys(HIC).find(k=>HIC[k].name.toLowerCase().replace(/[\u2019']/g,'')===want); if(!key) return null; items.push(Object.assign({k:'cond',fmt:key},+x.min>0?{min:+x.min}:{})) }
+      else if(x.k==='txt'&&String(x.name||'').trim()) items.push(Object.assign({k:'txt',name:String(x.name).trim()},x.dose?{dose:String(x.dose)}:{}));
+      else return null;
+    }
+    if(!items.length) return null;
+    const title=String(act.title||'').trim()||'Session';
+    return {text:`adds \u201c${title}\u201d on ${fmtD(d,true)}, a day with nothing scheduled`,
+      run:()=>{ offerUndo('Session added',snapPlan()); mutatePlan(p=>{ p.extraDays=Object.assign({},p.extraDays,{[d]:Object.assign({title,src:'Coach',items},act.note?{note:String(act.note)}:{})}) }) }};
   }
   return null;
 }
