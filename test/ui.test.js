@@ -148,3 +148,29 @@ test("a panel or bar that covers the app is opaque in every state", () => {
   a.match(css, /^#iv\.paused\{background:var\(--yellow-panel\)\}/m);
   a.match(css, /^#gd\.rest\{background:var\(--green-panel\)\}/m);
 });
+
+test("Today puts ambient cards in a collapsible digest above the session brief", () => {
+  const x = ready({ now: "2026-10-19" });
+  const dig = x.$('#main details.digest[data-px="today-digest"]');
+  a.ok(dig, "the collapsible digest is rendered");
+  a.equal(dig.hasAttribute("open"), false, "starts collapsed so the brief sits near the top");
+  a.match(dig.querySelector("summary").textContent, /Daily digest/);
+  a.match(dig.querySelector("summary").textContent, /Check-in/);
+  a.match(dig.querySelector(".digest-body").textContent, /Daily check-in/);
+  a.match(dig.querySelector(".digest-body").textContent, /What matters today/);
+  a.match(dig.querySelector(".digest-body").textContent, /Weekly check-in/);
+  // Brief sits outside and right below the digest.
+  a.equal(dig.querySelector(".brief"), null, "session brief is not folded inside the digest");
+  const html = x.$("#main").innerHTML;
+  a.ok(html.indexOf('class="wkline"') < html.indexOf('class="digest"'), "digest follows week line");
+  a.ok(html.indexOf('class="digest"') < html.indexOf('class="brief"'), "brief sits immediately after the digest");
+  // Opening it stays open across renders via openPx.
+  dig.open = true; x.fire(dig, "toggle");
+  a.ok(x.openPx.has("today-digest"), "toggle records state in openPx");
+  x.render();
+  a.equal(x.$('#main details.digest[data-px="today-digest"]').hasAttribute("open"), true, "stays open on re-render");
+  // Empty ambient state (future non-training day with no notes/supps) omits the digest cleanly.
+  x.sel = "2026-10-25"; x.render();
+  a.equal(x.$('#main details.digest'), null, "no empty digest box when nothing is ambient");
+});
+

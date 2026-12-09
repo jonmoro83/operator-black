@@ -3158,32 +3158,27 @@ test("the coach calls the API the way the API is actually shaped", async () => {
   } finally { global.fetch = () => new Promise(() => {}) }
 });
 
-test("the Admin tab is in the markup but hidden until the server says you are one", () => {
+test("the Admin item is in the account menu markup and hidden until the server says you are one", () => {
   const x = app({ now: "2026-10-07" });
   const html = fs.readFileSync(path.join(__dirname, "..", "public", "index.html"), "utf8");
   const nav = html.slice(html.indexOf('<nav id="nav"'), html.indexOf("</nav>"));
 
-  a.match(nav, /data-view="admin"[^>]*hidden/, "it ships hidden, not absent");
-  a.ok(!/data-act=/.test(nav), "the header navigates by view, never by action");
+  a.ok(!/data-act=/.test(nav), "the bottom bar navigates by view, never by action");
   const tabs = [...nav.matchAll(/data-view="([a-z]+)"/g)].map((m) => m[1]);
-  // The Guide went to the account menu in 3.1 to get the tab bar under a thumb's
-  // width, and came back by request: it is the reference for the programs and the
-  // lifts, and a menu is not where anybody looks for that. The row scrolls instead.
-  // Coach moved to the account menu in 3.70 so the row fits a phone without scrolling.
-  // Choose joined in 3.107 by request ("It needs to be its own tab"), between Plan and
-  // History, the user's call from the prototype.
-  a.deepEqual(tabs, ["today", "status", "plan", "choose", "history", "setup", "guide", "admin"], "admin is last");
+  a.deepEqual(tabs, ["today", "status", "plan", "history", "coach"], "five primary tabs on the bottom bar");
   const acct = html.slice(html.indexOf('id="acct-m"'), html.indexOf('<nav id="nav"'));
-  a.match(acct, /data-view="guide"/, "and the menu route is kept, since it has been there a week");
-  a.match(acct, /data-view="coach"/, "Coach is reached from the menu");
+  a.match(acct, /data-view="admin"[^>]*hidden/, "admin ships hidden in the account menu, not absent");
+  a.match(acct, /data-view="choose"/, "Choose is reached from the account menu");
+  a.match(acct, /data-view="setup"/, "Setup is reached from the account menu");
+  a.match(acct, /data-view="guide"/, "Guide is reached from the account menu");
 
   // Every tab the nav offers has a view behind it.
   x.view = "admin"; x.amAdmin = true; x.loaded = true;
   a.doesNotThrow(() => x.render());
   a.match(x.dom.made.main.innerHTML, /People/, "the admin view renders for an admin");
-  a.equal(x.dom.made["nav-admin"].hidden, false, "and the tab is revealed");
+  a.equal(x.dom.made["nav-admin"].hidden, false, "and the admin item is revealed");
 
-  // Not an admin: the tab goes back to hidden on the next render, it does not linger.
+  // Not an admin: the item goes back to hidden on the next render, it does not linger.
   x.amAdmin = false; x.view = "today"; x.render();
   a.equal(x.dom.made["nav-admin"].hidden, true, "and hidden again for anyone else");
 });

@@ -6,6 +6,10 @@
 // package.json's version has to match the top entry (a test enforces it, and the deploy
 // tag carries it), so the two move together.
 const RELEASES=[
+  {v:'3.129',date:'2026-12-09',title:"Five-tab bar and Today’s workout up front",items:[
+    "The bottom bar now holds five tabs — Today, Status, Plan, History and Coach — so everything fits on a phone without sideways scrolling. Choose program, Profile and settings, Guide and Admin moved into the top-right account menu.",
+    "Today now folds ambient cards like your coach note, check-in, weekly summary, focus aims and daily supplements into a single Daily digest bar above the session brief. Tap it to expand or collapse, and the session brief and Start button stay right near the top.",
+  ]},
   {v:'3.128',date:'2026-12-09',title:"Complete account removal and accurate audit log",items:[
     "Fixed: clearing an account from the admin screen now removes that user's coach history, plan fills, weekly debriefs, daily coach notes and bug reports along with their training log, backups, calendar feed and alerts.",
     "Fixed: the audit log in the admin screen now labels backup restores and exercise catalog edits as what they are instead of showing every non-removal entry as an export.",

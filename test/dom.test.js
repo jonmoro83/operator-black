@@ -20,28 +20,30 @@ test("the app boots into a real DOM and draws Today", () => {
   a.ok(main.children.length > 0, "something was drawn");
   a.ok(main.innerHTML.length > 500, `Today is a real screen, not a stub: ${main.innerHTML.length} chars`);
   a.equal(x.$('#nav button[data-view="today"]').getAttribute("aria-current"), "page");
-  a.equal(x.$('#nav button[data-view="setup"]').getAttribute("aria-current"), "false");
-  a.ok(x.$('#nav button[data-view="admin"]').hidden, "the Admin tab is hidden until the server says otherwise");
+  a.equal(x.$('#nav button[data-view="coach"]').getAttribute("aria-current"), "false");
+  a.ok(x.$('#acct-m [data-view="admin"]').hidden, "the Admin item is hidden until the server says otherwise");
 });
 
-test("seven tabs show on the bar (Choose since 3.107); Coach is in the account menu, and Guide is in both", () => {
+test("five primary tabs show on the bar; Choose, Setup, Guide and Admin live in the account menu", () => {
   const x = ready();
   const shown = x.$$("#nav button").filter((b) => !b.hidden).map((b) => b.dataset.view);
-  a.deepEqual(shown, ["today", "status", "plan", "choose", "history", "setup", "guide"]);
+  a.deepEqual(shown, ["today", "status", "plan", "history", "coach"]);
   const menu = x.$$('#acct-m [role="menuitem"]').map((b) => b.dataset.view || b.id);
-  a.deepEqual(menu, ["setup", "coach", "guide", "releases", "acct-out"]);
+  a.deepEqual(menu, ["choose", "setup", "guide", "releases", "admin", "acct-out"]);
 });
 
 test("a tap on a nav button changes the view, and the view's content follows", () => {
   const x = ready();
-  x.fire(x.$('#nav button[data-view="setup"]'), "click");
-  a.equal(x.view, "setup");
-  a.equal(x.$('#nav button[data-view="setup"]').getAttribute("aria-current"), "page");
-  a.match(x.$("#main").textContent, /About this app/, "Setup is on screen");
-  a.equal(x.store["ob.view"], "setup", "and remembered for the next open");
+  x.fire(x.$('#nav button[data-view="coach"]'), "click");
+  a.equal(x.view, "coach");
+  a.equal(x.$('#nav button[data-view="coach"]').getAttribute("aria-current"), "page");
+  a.equal(x.store["ob.view"], "coach", "and remembered for the next open");
 
-  x.fire(x.$('#acct-m [data-view="coach"]'), "click");
-  a.equal(x.view, "coach", "a menu item routes the same way");
+  x.fire(x.$('#acct-m [data-view="setup"]'), "click");
+  a.equal(x.view, "setup", "a menu item routes the same way");
+  a.equal(x.$('#acct-m [data-view="setup"]').getAttribute("aria-current"), "page");
+  a.match(x.$("#main").textContent, /About this app/, "Setup is on screen");
+  a.ok(x.$("#acct").classList.contains("in"), "account button marks that a menu view is open");
   a.ok(x.$("#acct-m").hidden, "and the menu closes");
 });
 

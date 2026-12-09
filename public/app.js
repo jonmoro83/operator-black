@@ -2,7 +2,7 @@
 "use strict";
 // Stamped by build.js from public/releases.js: the newest release, and the address the
 // What's new page loads the notes from. Do not edit here.
-const APP_VERSION="3.128", RELEASES_SRC="/releases.js?b=b09532279a";
+const APP_VERSION="3.129", RELEASES_SRC="/releases.js?b=c38d5b10eb";
 /* ---------------- program templates ----------------
 Two independent choices, which is how the books actually present it. TB II's sample weeks
 are headed "Black + Zulu", "Black + Operator", "Black + Fighter": the strength template
@@ -5886,21 +5886,24 @@ function renderMain(){
   // morph() does not disturb them, so there is nothing to save -- except where it
   // cannot morph at all, which is the test harness, and there nothing has focus.
   const a=document.activeElement, aid=a&&a.id, pos=a&&typeof a.selectionStart==='number'?a.selectionStart:null;
-  // The Admin tab exists in the markup for everyone and is shown to nobody until the
-  // server says otherwise. If a stored view points at it and this address is not an
-  // administrator, fall back rather than render a screen that will only refuse.
+  // The Admin item lives in the account menu, hidden until the server says you are one.
+  // If a stored view points at it and this address is not an administrator, fall back
+  // rather than render a screen that will only refuse.
   if(view==='admin'&&!amAdmin&&loaded) view='setup';
-  const ab=document.querySelector&&document.querySelector('#nav button[data-view="admin"]');
+  const ab=document.querySelector&&document.querySelector('#acct-m [data-view="admin"]');
   if(ab) ab.hidden=!amAdmin;
-  /* Seven tabs do not fit a phone -- at 390px the row is about 480px wide -- so `nav`
-     scrolls sideways. Which is fine until the tab you are on is the one off the end:
-     Guide sits last, so opening it from the account menu used to leave the row still
-     showing Today and no sign of where you were. Bring the current one into view. */
   document.querySelectorAll('#nav button').forEach(b=>{
     const on=b.dataset.view===view;
     b.setAttribute('aria-current',on?'page':'false');
-    if(on&&!b.hidden&&b.scrollIntoView) try{ b.scrollIntoView({block:'nearest',inline:'nearest'}) }catch(e){}
   });
+  let inMenu=false;
+  document.querySelectorAll('#acct-m [data-view]').forEach(b=>{
+    const on=b.dataset.view===view;
+    b.setAttribute('aria-current',on?'page':'false');
+    if(on&&!b.hidden) inMenu=true;
+  });
+  const acctBtn=document.getElementById('acct');
+  if(acctBtn&&acctBtn.classList) acctBtn.classList.toggle('in',inMenu);
   const m=document.getElementById('main');
   m.classList.toggle('ro',!!viewing);
   if(wz&&!viewing){ if(!morph(m,vWelcome())&&aid){const el=document.getElementById(aid);if(el)el.focus({preventScroll:true})} return }
@@ -5908,6 +5911,27 @@ function renderMain(){
   // Only the fallback path needs focus putting back; morph never took it away.
   if(!morph(m,html)&&aid){const el=document.getElementById(aid); if(el){el.focus({preventScroll:true}); try{if(pos!=null&&el.setSelectionRange)el.setSelectionRange(pos,pos)}catch(e){}}}
   showToast();
+}
+
+// Ambient cards above the workout fold into one collapsible digest so the session brief
+// and Start button sit near the top of Today without losing coach updates or check-ins.
+function todayDigest(date){
+  const items=[]; let highlight=false;
+  const add=(html,label,hl)=>{ if(!html) return; items.push({html,label}); if(hl) highlight=true; };
+  add(debriefCard(),coachPlanOn()?'Weekly review':'Coach debrief',true);
+  add(dailyCard(),'Coach note',true);
+  add(omsCard(),'OMS rotation',true);
+  add(nextCard(),'What’s next',true);
+  add(condCard(),'Cond. suggestion',true);
+  add(noteCard(date),'Last note',false);
+  add(weekSummaryCard(),'Your week',false);
+  { const h=checkinCard(date); if(h){ const sc=readiness(ci(date)); add(h,sc!=null?`Check-in ${sc}`:'Check-in',false); } }
+  { const h=aimsCard(date); if(h){ const p=aimsOn(date).length; add(h,lg(date).done?'How it went':(p?`Focus ${p}/${AIM_MAX}`:'Focus'),false); } }
+  { const h=weeklyCard(); if(h) add(h,h.includes('data-px="wkmeas"')?'Weekly ✓':'Weekly check-in',false); }
+  { const h=suppCard(date,'daily'); if(h){ const on=suppOn('daily'), dn=on.filter(k=>suppTook(date,k)).length; add(h,`Supplements ${dn}/${on.length}`,false); } }
+  if(!items.length) return '';
+  const open=openPx.has('today-digest');
+  return `<details class="digest" data-px="today-digest"${open?' open':''}><summary><span class="digest-main"><span class="digest-h"><span class="digest-t">Daily digest</span><span class="chip${highlight?' blue':''}">${items.length}</span></span><span class="digest-sub">${esc(items.map(x=>x.label).join(' · '))}</span></span><span class="digest-chev" aria-hidden="true">▸</span></summary><div class="digest-body">${items.map(x=>x.html).join('')}</div></details>`;
 }
 
 // A day on or after the lined-up program's start is drawn as it will be (21e-year.js).
@@ -5919,33 +5943,22 @@ function vTodayOf(){
   for(let i=0;i<7;i++){const d=addDays(mon,i), p=dayPlan(d);
     h+=`<button class="day${d===sel?' sel':''}${d===t?' today':''}" data-act="go" data-date="${d}"><span class="dn">${DAYN[i]}</span><span class="dd">${+d.slice(8)}</span><span class="dl">${esc(p.short||'')}</span><span class="dot${lg(d).done?' on':''}"></span></button>`}
   h+=`</div>`;
-  if(!wk){ return h+checkinCard(sel)+`<div class="card"><h3>Not started</h3><p class="muted">The program starts the week of ${fmtLong(plan.startMonday)}. Change the start date in Setup.</p></div>` }
+  if(!wk){ return h+`<div class="card"><h3>Not started</h3><p class="muted">The program starts the week of ${fmtLong(plan.startMonday)}. Change the start date in Setup.</p></div>`+checkinCard(sel) }
   const wt=weekTitle(wk);
   // A test or 5RM day keeps a Start button up here; a lifting day's is on the session
-  // brief, which is the first thing on the screen (3.73).
+  // brief, which is near the top of the screen (3.73).
   const startBtn=sel===todayStr()&&!viewing&&(dp.t==='rm5'||dp.t==='test')
     ?`<button class="btn sm primary" style="margin-left:auto" data-act="lsstart">${lg(sel).done?'Reopen session':'Start session'}</button>`:'';
   h+=`<div class="wkline"><b>${wt.t}</b><span class="chip ${wt.cls}">${wt.chip}</span>${dp.plyo||dp.t==='plyobase'?`<span class="small muted">Plyo: ${plyoPhase(wk).name} · ~${dp.plyoCut||(lg(sel).plyo||{}).cut?Math.round(plyoPhase(wk).target/2):plyoPhase(wk).target} contacts</span>`:''}${wk.inserted?'<span class="chip">Added</span>':''}${isReordered(mon)?'<span class="chip blue">Days moved</span>':''}${startBtn}${!viewing&&(!previewing||moveStdOk(sel))&&dp.t!=='pre'?`<button class="btn sm ghost"${startBtn?'':' style="margin-left:auto"'} data-act="move">Move…</button>`:''}</div>`;
   if(moveOpen&&!viewing&&(!previewing||moveStdOk(sel))) h+=moveCard();
   if(previewing) h+=`<div class="banner info"><div class="small"><b>Lined up: ${esc(fpC.line)}.</b> It starts by itself ${fmtD(previewing.startMonday,true)}, and this is the day as it will be. Change it in Setup, under Programs.</div></div>`;
-  h+=noteCard(sel);
-  h+=aimsCard(sel);
-  h+=dailyCard();
-  h+=debriefCard();
-  h+=omsCard();
-  h+=nextCard();
-  h+=weekSummaryCard();
-  h+=weeklyCard();
-  h+=condCard();
-  h+=prCard(sel);
   h+=finishCard(sel,dp);
+  h+=prCard(sel);
   h+=banners(wk,dp);
   if(sel===todayStr()){const rc=reviewCycleFor(sel);if(rc) h+=reviewCard(rc);const dc=deloadCheckCycle(sel);if(dc) h+=deloadCheckCard(dc)}
-  h+=checkinCard(sel);
-  // The pre-training ones have a window in front of the session, so they go above it;
-  // the daily tick-list sits with the rest of the day's logging, below.
+  h+=todayDigest(sel);
+  // Pre-training supplements have a window in front of the session, so they stay just above it.
   if(!['off','pre','convert'].includes(dp.t)) h+=suppCard(sel,'pre');
-  h+=suppCard(sel,'daily');
   h+=dayHtml(wk,sel);
   h+=addonCard(sel);
   return h;
