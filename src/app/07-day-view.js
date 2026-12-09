@@ -72,11 +72,9 @@ function vTodayOf(){
   h+=`</div>`;
   if(!wk){ return h+`<div class="card"><h3>Not started</h3><p class="muted">The program starts the week of ${fmtLong(plan.startMonday)}. Change the start date in Setup.</p></div>`+checkinCard(sel) }
   const wt=weekTitle(wk);
-  // A test or 5RM day keeps a Start button up here; a lifting day's is on the session
-  // brief, which is near the top of the screen (3.73).
-  const startBtn=sel===todayStr()&&!viewing&&(dp.t==='rm5'||dp.t==='test')
-    ?`<button class="btn sm primary" style="margin-left:auto" data-act="lsstart">${lg(sel).done?'Reopen session':'Start session'}</button>`:'';
-  h+=`<div class="wkline"><b>${wt.t}</b><span class="chip ${wt.cls}">${wt.chip}</span>${dp.plyo||dp.t==='plyobase'?`<span class="small muted">Plyo: ${plyoPhase(wk).name} · ~${dp.plyoCut||(lg(sel).plyo||{}).cut?Math.round(plyoPhase(wk).target/2):plyoPhase(wk).target} contacts</span>`:''}${wk.inserted?'<span class="chip">Added</span>':''}${isReordered(mon)?'<span class="chip blue">Days moved</span>':''}${startBtn}${!viewing&&(!previewing||moveStdOk(sel))&&dp.t!=='pre'?`<button class="btn sm ghost"${startBtn?'':' style="margin-left:auto"'} data-act="move">Move…</button>`:''}</div>`;
+  // Lifting, test, and 5RM days all open on a session brief that carries the single
+  // Start session button, so the week line only holds the week label and Move….
+  h+=`<div class="wkline"><b>${wt.t}</b><span class="chip ${wt.cls}">${wt.chip}</span>${dp.plyo||dp.t==='plyobase'?`<span class="small muted">Plyo: ${plyoPhase(wk).name} · ~${dp.plyoCut||(lg(sel).plyo||{}).cut?Math.round(plyoPhase(wk).target/2):plyoPhase(wk).target} contacts</span>`:''}${wk.inserted?'<span class="chip">Added</span>':''}${isReordered(mon)?'<span class="chip blue">Days moved</span>':''}${!viewing&&(!previewing||moveStdOk(sel))&&dp.t!=='pre'?`<button class="btn sm ghost" style="margin-left:auto" data-act="move">Move…</button>`:''}</div>`;
   if(moveOpen&&!viewing&&(!previewing||moveStdOk(sel))) h+=moveCard();
   if(previewing) h+=`<div class="banner info"><div class="small"><b>Lined up: ${esc(fpC.line)}.</b> It starts by itself ${fmtD(previewing.startMonday,true)}, and this is the day as it will be. Change it in Setup, under Programs.</div></div>`;
   h+=finishCard(sel,dp);
@@ -305,6 +303,34 @@ function briefCard(wk,dp){
   if(!viewing) h+=`<div class="cta">${sel===t?`<button class="btn inv" data-act="lsstart">${lg(sel).done?'Reopen session':'Start session'}</button>`:`<span class="btn quiet">${sel<t?'A logged day':'Not today'}</span>`}</div>`;
   return h+`</section>`;
 }
+function testBriefCard(wk,dp){
+  const isRm5=dp.t==='rm5', ks=dp.lifts||[], t=todayStr(), pad=v=>String(v).padStart(2,'0');
+  let rows='', prog=[];
+  for(const k of ks){
+    const T=(lg(sel).test||{})[k]||{}, logged=T.w!=null&&T.w!=='';
+    prog.push(logged);
+    const ap=attemptPlan(k,sel,isRm5), est=ap?ap.first:null;
+    const tgt=T.target!=null&&T.target!==''?+T.target:est;
+    const wCell=logged
+      ?`${fmtLoad(k,+T.w)}<small>${esc((T.r!=null&&T.r!==''?'\u00d7 '+T.r+' ':'')+(isBW(k)?(+T.w>0?'+'+u():'bw'):u()))}</small>`
+      :tgt!=null?`${fmtLoad(k,tgt)}<small>${esc((isBW(k)?(tgt>0?'+'+u():'bw'):u())+' target')}</small>`:'<small>no target</small>';
+    rows+=`<tr><td class="l">${esc(liftShort(k))}</td><td class="rx">${isRm5?'5RM':'1RM'}</td><td class="w">${wCell}</td><td class="d"><span class="lamps"><i class="lamp${logged?' ok':''}"></i></span></td></tr>`;
+  }
+  if(dp.pullups){
+    const pu=lg(sel).pullups, logged=pu!=null&&pu!=='';
+    prog.push(logged);
+    rows+=`<tr><td class="l">Pull-ups</td><td class="rx">max reps</td><td class="w">${logged?`${n(pu)}<small>reps</small>`:'<small>unlogged</small>'}</td><td class="d"><span class="lamps"><i class="lamp${logged?' ok':''}"></i></span></td></tr>`;
+  }
+  if(dp.cardio){
+    rows+=`<tr class="cond"><td class="l">Conditioning</td><td class="rx">easy after</td><td class="w"><small>${esc(hicTitle(modOf(sel),effFmt(sel)))}</small></td><td class="d"></td></tr>`;
+  }
+  const W=lg(sel).warmup||[], items=warmItems(), wdone=items.filter((x,i)=>W[i]).length, dn=prog.filter(Boolean).length;
+  let h=`<section class="brief" aria-label="Session"><div class="hd"><span class="eyebrow">${isRm5?'5-Rep Max Test':'Max Retest'}</span><span class="segbar" role="img" aria-label="${dn} of ${prog.length} tests logged">${prog.map(s=>`<i${s?' class="on"':''}></i>`).join('')}</span></div>
+  <table>${rows}</table>
+  <div class="ft"><div class="cell"><span class="eyebrow">Warm-up</span><span class="v">${pad(wdone)} / ${pad(items.length)}</span></div><div class="cell"><span class="eyebrow">Format</span><span class="v">${isRm5?'5RM \u00b7 2 RIR':'HEAVY SINGLE'}</span></div></div>`;
+  if(!viewing) h+=`<div class="cta">${sel===t?`<button class="btn inv" data-act="lsstart">${lg(sel).done?'Reopen session':'Start session'}</button>`:`<span class="btn quiet">${sel<t?'A logged day':'Not today'}</span>`}</div>`;
+  return h+`</section>`;
+}
 function liftSwitch(wk,dp,focus){
   return `<div class="switch" role="tablist" aria-label="Lift">${(dp.lifts||[]).map(k=>`<button class="sw${k===focus?' on':''}" role="tab" aria-selected="${k===focus}" data-act="liftsel" data-lift="${k}"><span class="n">${esc(liftShort(k))}</span>${liftLamps(wk,k)}</button>`).join('')}</div>`;
 }
@@ -361,7 +387,7 @@ function sessionHtml(wk,dp){
   if(dp.t==='hic') return h+hicCard(dp,note)+(dp.coach?cpCard(dp):'')+sessTail(dp,true);
   if(dp.t==='cp') return h+warmupCard(sel)+cpCard(dp)+sessTail(dp,true);
   if(dp.t==='rm5'||dp.t==='test'){
-    if(sel===todayStr()&&!viewing) h+=`<button class="btn primary" style="width:100%;padding:14px" data-act="lsstart">${lg(sel).done?'Reopen session mode':'Start session mode'}</button>`;
+    h+=testBriefCard(wk,dp);
     if(dp.note) h+=`<div class="banner info"><div>${esc(dp.note)}</div></div>`;
     h+=warmupCard(sel);
     if(dp.jumps) h+=plyoWarmBlock(lg(sel).plyo||{},' card')+jumpCard('First, before any lifting.');

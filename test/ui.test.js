@@ -174,3 +174,58 @@ test("Today puts ambient cards in a collapsible digest above the session brief",
   a.equal(x.$('#main details.digest'), null, "no empty digest box when nothing is ambient");
 });
 
+test("Test and 5RM days open on one session brief with a single Start session button", () => {
+  const probe = ready({ now: "2026-10-19" });
+  probe.plan.testEvery = 2; probe.bump();
+  const tw = probe.weeks().find((w) => w.kind === "test");
+  a.ok(tw, "a retest week is scheduled");
+  let testDay = null;
+  for (let i = 0; i < 7 && !testDay; i++) {
+    const d = probe.addDays(tw.monday, i);
+    const t = probe.dayPlan(d).t;
+    if (t === "test" || t === "rm5") testDay = d;
+  }
+  a.ok(testDay, "retest week includes a test/rm5 day");
+  const y = ready({ now: testDay });
+  y.plan.testEvery = 2; y.bump(); y.render();
+  const brief = y.$("#main .brief");
+  a.ok(brief, "renders a session brief on test/5RM days");
+  a.equal(y.$$('#main [data-act="lsstart"]').length, 1, "only one Start session button on the page");
+  a.equal(y.$('#main .wkline [data-act="lsstart"]'), null, "none duplicated on the week line");
+  a.ok(brief.querySelector('[data-act="lsstart"]'), "Start session sits on the brief");
+});
+
+test("Coach folds intro when turns exist and collapses earlier days", () => {
+  const x = ready({ now: "2026-10-22" });
+  x.coach.loaded = true;
+  x.coach.turns = [
+    { id: "t1", asked_at: new Date("2026-10-20T12:00:00").getTime(), question: "First day question?", answer: "First answer.", cites: [] },
+    { id: "t2", asked_at: new Date("2026-10-22T12:00:00").getTime(), question: "Today question?", answer: "Today answer.", cites: [] },
+  ];
+  x.view = "coach"; x.render();
+  a.ok(x.$('#main details[data-px="coach-about"]'), "library disclaimer collapses once conversation exists");
+  a.ok(x.$('#main [data-act="coachjump"]'), "quick Ask jump button is shown at top");
+  const earlier = x.$('#main details.coach-day[data-px="cday-2026-10-20"]');
+  a.ok(earlier, "earlier day is grouped in a collapsible details block");
+  a.equal(earlier.hasAttribute("open"), false, "earlier day starts collapsed");
+  a.match(earlier.querySelector("summary").textContent, /1 question/);
+  a.match(x.$("#main").innerHTML, /Today question\?/);
+});
+
+test("History filters by section and Status links jump straight to a History section", () => {
+  const x = ready({ now: "2026-10-22" });
+  x.view = "status"; x.render();
+  const maxLink = x.$('#main [data-act="histgo"][data-sec="maxes"]');
+  a.ok(maxLink, "Status Strength card links straight to Maxes in History");
+  x.fire(maxLink, "click");
+  a.equal(x.view, "history");
+  a.equal(x.$('#main [data-act="histsec"][data-v="maxes"]').getAttribute("aria-selected"), "true");
+  a.match(x.$("#main").textContent, /Maxes by cycle/);
+  a.doesNotMatch(x.$("#main").textContent, /Recent sessions/, "only the chosen section renders");
+  // Switching back to All shows every section again.
+  x.fire(x.$('#main [data-act="histsec"][data-v="all"]'), "click");
+  a.match(x.$("#main").textContent, /Recent sessions/);
+  a.match(x.$("#main").textContent, /Maxes by cycle/);
+});
+
+

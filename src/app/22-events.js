@@ -147,7 +147,7 @@ document.addEventListener('toggle',e=>{
 document.addEventListener('change',e=>{ const t0=e.target; if(t0.dataset&&t0.dataset.actChange){ if(t0.dataset.actChange==='wzbb'){ if(wz){wz.bb=t0.checked; render()} return } if(t0.dataset.actChange==='wzplyo'){ if(wz){wz.plyo=t0.checked; render()} return } setLog(sel,'hic.iv.'+(t0.dataset.actChange==='ivwarm'?'warm':'cool'),t0.checked); render(); return; } });
 document.addEventListener('change',e=>{ const t=e.target; if(t.dataset.bind||t.dataset.pbind||t.dataset.cmax||t.dataset.calc||t.dataset.accday||t.dataset.mobday||t.dataset.trvday||t.dataset.np) render(); });
 // Top-level navigation: the tabs and the account menu. Remembers the tab across loads.
-function goView(v){view=v;try{localStorage.setItem('ob.view',view)}catch(err){}render();window.scrollTo(0,0)}
+function goView(v){if(v==='history')histSec='all';view=v;try{localStorage.setItem('ob.view',view)}catch(err){}render();window.scrollTo(0,0)}
 document.getElementById('nav').addEventListener('click',e=>{const b=e.target.closest('button[data-view]');if(!b)return;goView(b.dataset.view)});
 document.getElementById('main').addEventListener('click',e=>{
   // A read-only field that selects itself on tap (the calendar address). Delegated
@@ -164,7 +164,10 @@ document.getElementById('main').addEventListener('click',e=>{
   if(a==='platetoggle'){const v=+b.dataset.v,cur=plateSet();const next=cur.includes(v)?cur.filter(x=>x!==v):[...cur,v];if(!next.length)return;mutatePlan(p=>{p.plates=Object.assign({},p.plates||{},{[u()]:next.sort((a,b)=>b-a)})});return}
   if(a==='bookcadence'&&!viewing){replan('Set to the book\u2019s cadence',p=>{p.testEvery=2;p.deloadEvery=0});return}
   if(a==='deloadevery'&&!viewing){const v=+b.dataset.v;if((+plan.deloadEvery||0)===v)return;replan(v?'Deload every '+v+' cycles':'Deloads off',p=>{p.deloadEvery=v});return}
-  if(viewing&&!['go','open','view','more','updcheck','updnow','rvsel'].includes(a)){readOnly();return}
+  if(viewing&&!['go','open','view','more','updcheck','updnow','rvsel','histsec','histgo','coachjump'].includes(a)){readOnly();return}
+  if(a==='histsec'){histSec=b.dataset.v||'all';render();return}
+  if(a==='histgo'){histSec=b.dataset.sec||'all';view='history';try{localStorage.setItem('ob.view',view)}catch(err){}render();window.scrollTo(0,0);return}
+  if(a==='coachjump'){const el=document.getElementById('coach-q');if(el){if(el.scrollIntoView)el.scrollIntoView({block:'center'});el.focus()}return}
   if(a==='omsset'){omsSet(b.dataset.v==='1');return}
   if(a==='omslater'){omsArm=false;mutatePlan(p=>{p.oms.snooze=mondayOf(realToday())});return}
   if(a==='omsstart'){if(!omsArm){omsArm=true;render();setTimeout(()=>{if(omsArm){omsArm=false;render()}},4000);return} omsStart();return}

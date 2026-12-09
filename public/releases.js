@@ -6,6 +6,11 @@
 // package.json's version has to match the top entry (a test enforces it, and the deploy
 // tag carries it), so the two move together.
 const RELEASES=[
+  {v:'3.130',date:'2026-12-09',title:"Cleaner Coach threads, History filters and test-day briefs",items:[
+    "Coach now folds the book list away once you've started talking, marks your questions apart from answers, tucks earlier days behind a tap and adds an Ask button at the top to jump straight to the reply box.",
+    "Test and 5RM days now open with the same session brief as lifting days, showing your target weights and one Start session button instead of two.",
+    "History now has section tabs across the top so you can jump straight to Maxes, Recovery, Conditioning, Jumps or Recent sessions, and Status's History links take you right to the section you tapped.",
+  ]},
   {v:'3.129',date:'2026-12-09',title:"Five-tab bar and Today’s workout up front",items:[
     "The bottom bar now holds five tabs — Today, Status, Plan, History and Coach — so everything fits on a phone without sideways scrolling. Choose program, Profile and settings, Guide and Admin moved into the top-right account menu.",
     "Today now folds ambient cards like your coach note, check-in, weekly summary, focus aims and daily supplements into a single Daily digest bar above the session brief. Tap it to expand or collapse, and the session brief and Start button stay right near the top.",

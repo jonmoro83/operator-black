@@ -189,9 +189,10 @@ function citeLine(cites){
 }
 function vCoach(){
   coachLoad();
-  const turns=coach.turns;
-  let h=`<div class="card"><div class="lift-h"><h2>Coach</h2>${coach.cap?`<span class="small muted">${coach.used||0} of ${coach.cap} this month</span>`:''}</div>
-  <p class="note" style="margin:0">It can read your plan, your last four weeks, this app\u2019s Guide, your copies of the four Tactical Barbell books and Louie Simmons\u2019s <i>Westside Barbell Book of Methods</i>, Steve House\u2019s <i>Training for the New Alpinism</i>, <i>Training for the Uphill Athlete</i> and <i>Beyond the Mountain</i>; for the mountains, <i>Mountaineering: The Freedom of the Hills</i>, Bruce Tremper\u2019s <i>Staying Alive in Avalanche Terrain</i>, <i>NOLS Wilderness Medicine</i> and the Army\u2019s mountaineering and survival manuals; Mountain Tactical Institute\u2019s article archive and member training plans, which it searches itself, and will search the web when they do not cover something. It explains avalanche terrain and wilderness first aid from the books, but it will not tell you a slope or route is safe, and it is not a doctor: check the avalanche forecast, take a course, and call for help when it says to. It cannot change anything by itself. A few of its suggestions come with an Apply button, which says exactly what it will change and can be undone; the rest you act on yourself.</p>`;
+  const turns=coach.turns, hasTurns=!!(turns&&turns.length);
+  const about=`It can read your plan, your last four weeks, this app\u2019s Guide, your copies of the four Tactical Barbell books and Louie Simmons\u2019s <i>Westside Barbell Book of Methods</i>, Steve House\u2019s <i>Training for the New Alpinism</i>, <i>Training for the Uphill Athlete</i> and <i>Beyond the Mountain</i>; for the mountains, <i>Mountaineering: The Freedom of the Hills</i>, Bruce Tremper\u2019s <i>Staying Alive in Avalanche Terrain</i>, <i>NOLS Wilderness Medicine</i> and the Army\u2019s mountaineering and survival manuals; Mountain Tactical Institute\u2019s article archive and member training plans, which it searches itself, and will search the web when they do not cover something. It explains avalanche terrain and wilderness first aid from the books, but it will not tell you a slope or route is safe, and it is not a doctor: check the avalanche forecast, take a course, and call for help when it says to. It cannot change anything by itself. A few of its suggestions come with an Apply button, which says exactly what it will change and can be undone; the rest you act on yourself.`;
+  let h=`<div class="card"><div class="lift-h"><h2>Coach</h2><div class="row" style="gap:8px;align-items:center">${coach.cap?`<span class="small muted">${coach.used||0} of ${coach.cap} this month</span>`:''}${hasTurns?`<button class="btn sm ghost" data-act="coachjump">Ask</button>`:''}</div></div>
+  ${hasTurns?`<details class="plain" data-px="coach-about"${openPx.has('coach-about')?' open':''}><summary>What the coach can read</summary><p class="note" style="margin:4px 0 0">${about}</p></details>`:`<p class="note" style="margin:0">${about}</p>`}`;
   if(coach.configured===false) h+=`<div class="banner warn"><div class="small">No API key set on the server, so the coach cannot answer yet.</div></div>`;
   h+=`</div>`;
 
@@ -199,27 +200,41 @@ function vCoach(){
   if(turns===null) h+=`<div class="card"><p class="small muted" style="margin:0">Loading…</p></div>`;
   else if(!turns.length) h+=`<div class="card"><p class="note" style="margin:0">Ask it anything about your training. It answers from the books first and says so when it is going beyond them, and it remembers what you have been talking about, whatever the subject, so you can just say “why?”</p></div>`;
 
-  // One continuous conversation (3.90), so a change of day is marked where it happens.
-  let day0='';
-  for(const x of (turns||[])){
-    const dd=x.asked_at?realDay(x.asked_at):'';
-    if(dd&&dd!==day0){ day0=dd; h+=`<div class="divider">${esc(dd===realToday()?'Today':fmtLong(dd))}</div>` }
-    h+=`<div class="card coach-t"><div class="coach-q">${esc(x.question)}</div>`;
-    if(x.pending) h+=`<div class="small muted">Thinking…</div>`;
+  const turnCard=x=>{
+    let g=`<div class="card coach-t"><div class="coach-q">${esc(x.question)}</div>`;
+    if(x.pending) g+=`<div class="small muted">Thinking…</div>`;
     else{
-      h+=`<div class="coach-a">${mdLite(x.answer)}</div>`;
+      g+=`<div class="coach-a">${mdLite(x.answer)}</div>`;
       if(coach.last&&coach.last.id===x.id&&coach.last.truncated)
-        h+=`<div class="note">That answer hit its length limit, so it stops short. Ask for the rest, or ask something narrower.</div>`;
+        g+=`<div class="note">That answer hit its length limit, so it stops short. Ask for the rest, or ask something narrower.</div>`;
       const sugg=coach.last&&coach.last.id===x.id?coach.last.suggestions:null;
       if(sugg&&sugg.length){
-        h+=`<div class="small muted" style="font-weight:650;margin-top:8px">Worth considering</div>`;
-        sugg.forEach((s,i)=>{ h+=suggHtml(s,'last',i) });
-        h+=`<div class="small muted">Nothing is applied until you tap Apply. The rest is yours to do.</div>`;
+        g+=`<div class="small muted" style="font-weight:650;margin-top:8px">Worth considering</div>`;
+        sugg.forEach((s,i)=>{ g+=suggHtml(s,'last',i) });
+        g+=`<div class="small muted">Nothing is applied until you tap Apply. The rest is yours to do.</div>`;
       }
-      h+=citeLine(x.cites);
+      g+=citeLine(x.cites);
     }
-    h+=`</div>`;
+    return g+`</div>`;
+  };
+  // Group turns by day; earlier days collapse so the latest exchange and reply box sit closer to the top.
+  const buckets=[];
+  for(const x of (turns||[])){
+    const dd=x.asked_at?realDay(x.asked_at):'';
+    const prev=buckets[buckets.length-1];
+    if(prev&&prev.dd===dd) prev.items.push(x); else buckets.push({dd,items:[x]});
   }
+  buckets.forEach((b,bi)=>{
+    const lbl=b.dd?(b.dd===realToday()?'Today':fmtLong(b.dd)):'Earlier';
+    const isLatest=bi===buckets.length-1||b.items.some(x=>x.pending);
+    if(isLatest){
+      if(b.dd) h+=`<div class="divider">${esc(lbl)}</div>`;
+      h+=b.items.map(turnCard).join('');
+    } else {
+      const k='cday-'+(b.dd||bi);
+      h+=`<details class="coach-day" data-px="${esc(k)}"${openPx.has(k)?' open':''}><summary><span>${esc(lbl)}</span><span class="small muted">${b.items.length} question${b.items.length===1?'':'s'}</span></summary><div class="stack">${b.items.map(turnCard).join('')}</div></details>`;
+    }
+  });
 
   h+=`<div class="card"><label class="f">${(turns||[]).length?'Reply':'Ask'}<textarea id="coach-q" data-coachq="1" rows="3" placeholder="${(turns||[]).length?'Follow up, or ask something else…':'e.g. I have missed two HICs this week, what should I drop?'}">${esc(coach.q)}</textarea></label>
   <div class="row" style="gap:10px;align-items:center"><button class="btn primary" data-act="coachask" ${coach.busy||!coach.q.trim()?'disabled':''}>${coach.busy?'Thinking…':'Send'}</button>

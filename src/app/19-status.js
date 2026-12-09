@@ -495,7 +495,7 @@ function vStatus(){
   h+=energyCard(t);
   // --- strength
   const curC=wk.kind==='cycle'?wk.cycle:(wk.nextCycle||wk.refCycle);
-  h+=`<div class="card"><div class="lift-h"><h3>Strength</h3><span class="small muted">Current max and where it has gone</span></div>${strengthRows(curC)}<div class="small muted">Max by cycle, with every projection, is charted in History.</div></div>`;
+  h+=`<div class="card"><div class="lift-h"><h3>Strength</h3><span class="small muted">Current max and where it has gone</span></div>${strengthRows(curC)}<div><button class="linkb" data-act="histgo" data-sec="maxes">Maxes by cycle and projections in History \u2192</button></div></div>`;
   // --- conditioning
   {
     const all=hicSessions();
@@ -539,12 +539,12 @@ function vStatus(){
         h+=`<div class="note">${bm.auto?'Picked automatically as the hard session you repeat most. ':''}${bm.due?`<b>Due:</b> ${bm.days==null?'never run':bm.days+' days since the last one'}. Run the same ${hicBook(bm.fmt)?'session':'activity and format'} to compare like with like.`:`Last run ${fmtD(bm.last.d,true)}, ${bm.days} days ago. Due again around day ${bm.every}.`}${dir!=null?` ${dir>0?'Up':dir<0?'Down':'Level'} ${dir?resLine(Math.abs(dir),bm.last.u):''} since ${fmtD(bm.first.d)}${dir&&tm?(hicBetter(bm.fmt,bm.last.v,bm.first.v)?', which is faster':', which is slower'):''}.`:''}</div></div>`;
       }
     }
-    h+=`<div class="small muted">Every activity you have logged, charted and tabled, is in History.</div>`;
+    h+=`<div><button class="linkb" data-act="histgo" data-sec="cond">All conditioning charts and logs in History \u2192</button></div>`;
     h+=`</div>`;
   }
   h+=pullupCard(t);
   h+=prBoard();
   h+=emptiesCard(); statusEmpties=null;
-  h+=`<div class="row between" style="padding:0 2px"><span class="small muted">Readiness, jumps, maxes by cycle and every session you have logged.</span><button class="btn sm" data-act="view" data-view="history">Open History</button></div>`;
+  h+=`<div class="row between" style="padding:0 2px"><span class="small muted">Readiness, jumps, maxes by cycle and every session you have logged.</span><button class="btn sm" data-act="histgo" data-sec="all">Open History</button></div>`;
   return h;
 }

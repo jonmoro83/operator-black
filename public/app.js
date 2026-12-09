@@ -2,7 +2,7 @@
 "use strict";
 // Stamped by build.js from public/releases.js: the newest release, and the address the
 // What's new page loads the notes from. Do not edit here.
-const APP_VERSION="3.129", RELEASES_SRC="/releases.js?b=c38d5b10eb";
+const APP_VERSION="3.130", RELEASES_SRC="/releases.js?b=e34c7dd3be";
 /* ---------------- program templates ----------------
 Two independent choices, which is how the books actually present it. TB II's sample weeks
 are headed "Black + Zulu", "Black + Operator", "Black + Fighter": the strength template
@@ -5945,11 +5945,9 @@ function vTodayOf(){
   h+=`</div>`;
   if(!wk){ return h+`<div class="card"><h3>Not started</h3><p class="muted">The program starts the week of ${fmtLong(plan.startMonday)}. Change the start date in Setup.</p></div>`+checkinCard(sel) }
   const wt=weekTitle(wk);
-  // A test or 5RM day keeps a Start button up here; a lifting day's is on the session
-  // brief, which is near the top of the screen (3.73).
-  const startBtn=sel===todayStr()&&!viewing&&(dp.t==='rm5'||dp.t==='test')
-    ?`<button class="btn sm primary" style="margin-left:auto" data-act="lsstart">${lg(sel).done?'Reopen session':'Start session'}</button>`:'';
-  h+=`<div class="wkline"><b>${wt.t}</b><span class="chip ${wt.cls}">${wt.chip}</span>${dp.plyo||dp.t==='plyobase'?`<span class="small muted">Plyo: ${plyoPhase(wk).name} · ~${dp.plyoCut||(lg(sel).plyo||{}).cut?Math.round(plyoPhase(wk).target/2):plyoPhase(wk).target} contacts</span>`:''}${wk.inserted?'<span class="chip">Added</span>':''}${isReordered(mon)?'<span class="chip blue">Days moved</span>':''}${startBtn}${!viewing&&(!previewing||moveStdOk(sel))&&dp.t!=='pre'?`<button class="btn sm ghost"${startBtn?'':' style="margin-left:auto"'} data-act="move">Move…</button>`:''}</div>`;
+  // Lifting, test, and 5RM days all open on a session brief that carries the single
+  // Start session button, so the week line only holds the week label and Move….
+  h+=`<div class="wkline"><b>${wt.t}</b><span class="chip ${wt.cls}">${wt.chip}</span>${dp.plyo||dp.t==='plyobase'?`<span class="small muted">Plyo: ${plyoPhase(wk).name} · ~${dp.plyoCut||(lg(sel).plyo||{}).cut?Math.round(plyoPhase(wk).target/2):plyoPhase(wk).target} contacts</span>`:''}${wk.inserted?'<span class="chip">Added</span>':''}${isReordered(mon)?'<span class="chip blue">Days moved</span>':''}${!viewing&&(!previewing||moveStdOk(sel))&&dp.t!=='pre'?`<button class="btn sm ghost" style="margin-left:auto" data-act="move">Move…</button>`:''}</div>`;
   if(moveOpen&&!viewing&&(!previewing||moveStdOk(sel))) h+=moveCard();
   if(previewing) h+=`<div class="banner info"><div class="small"><b>Lined up: ${esc(fpC.line)}.</b> It starts by itself ${fmtD(previewing.startMonday,true)}, and this is the day as it will be. Change it in Setup, under Programs.</div></div>`;
   h+=finishCard(sel,dp);
@@ -6178,6 +6176,34 @@ function briefCard(wk,dp){
   if(!viewing) h+=`<div class="cta">${sel===t?`<button class="btn inv" data-act="lsstart">${lg(sel).done?'Reopen session':'Start session'}</button>`:`<span class="btn quiet">${sel<t?'A logged day':'Not today'}</span>`}</div>`;
   return h+`</section>`;
 }
+function testBriefCard(wk,dp){
+  const isRm5=dp.t==='rm5', ks=dp.lifts||[], t=todayStr(), pad=v=>String(v).padStart(2,'0');
+  let rows='', prog=[];
+  for(const k of ks){
+    const T=(lg(sel).test||{})[k]||{}, logged=T.w!=null&&T.w!=='';
+    prog.push(logged);
+    const ap=attemptPlan(k,sel,isRm5), est=ap?ap.first:null;
+    const tgt=T.target!=null&&T.target!==''?+T.target:est;
+    const wCell=logged
+      ?`${fmtLoad(k,+T.w)}<small>${esc((T.r!=null&&T.r!==''?'\u00d7 '+T.r+' ':'')+(isBW(k)?(+T.w>0?'+'+u():'bw'):u()))}</small>`
+      :tgt!=null?`${fmtLoad(k,tgt)}<small>${esc((isBW(k)?(tgt>0?'+'+u():'bw'):u())+' target')}</small>`:'<small>no target</small>';
+    rows+=`<tr><td class="l">${esc(liftShort(k))}</td><td class="rx">${isRm5?'5RM':'1RM'}</td><td class="w">${wCell}</td><td class="d"><span class="lamps"><i class="lamp${logged?' ok':''}"></i></span></td></tr>`;
+  }
+  if(dp.pullups){
+    const pu=lg(sel).pullups, logged=pu!=null&&pu!=='';
+    prog.push(logged);
+    rows+=`<tr><td class="l">Pull-ups</td><td class="rx">max reps</td><td class="w">${logged?`${n(pu)}<small>reps</small>`:'<small>unlogged</small>'}</td><td class="d"><span class="lamps"><i class="lamp${logged?' ok':''}"></i></span></td></tr>`;
+  }
+  if(dp.cardio){
+    rows+=`<tr class="cond"><td class="l">Conditioning</td><td class="rx">easy after</td><td class="w"><small>${esc(hicTitle(modOf(sel),effFmt(sel)))}</small></td><td class="d"></td></tr>`;
+  }
+  const W=lg(sel).warmup||[], items=warmItems(), wdone=items.filter((x,i)=>W[i]).length, dn=prog.filter(Boolean).length;
+  let h=`<section class="brief" aria-label="Session"><div class="hd"><span class="eyebrow">${isRm5?'5-Rep Max Test':'Max Retest'}</span><span class="segbar" role="img" aria-label="${dn} of ${prog.length} tests logged">${prog.map(s=>`<i${s?' class="on"':''}></i>`).join('')}</span></div>
+  <table>${rows}</table>
+  <div class="ft"><div class="cell"><span class="eyebrow">Warm-up</span><span class="v">${pad(wdone)} / ${pad(items.length)}</span></div><div class="cell"><span class="eyebrow">Format</span><span class="v">${isRm5?'5RM \u00b7 2 RIR':'HEAVY SINGLE'}</span></div></div>`;
+  if(!viewing) h+=`<div class="cta">${sel===t?`<button class="btn inv" data-act="lsstart">${lg(sel).done?'Reopen session':'Start session'}</button>`:`<span class="btn quiet">${sel<t?'A logged day':'Not today'}</span>`}</div>`;
+  return h+`</section>`;
+}
 function liftSwitch(wk,dp,focus){
   return `<div class="switch" role="tablist" aria-label="Lift">${(dp.lifts||[]).map(k=>`<button class="sw${k===focus?' on':''}" role="tab" aria-selected="${k===focus}" data-act="liftsel" data-lift="${k}"><span class="n">${esc(liftShort(k))}</span>${liftLamps(wk,k)}</button>`).join('')}</div>`;
 }
@@ -6234,7 +6260,7 @@ function sessionHtml(wk,dp){
   if(dp.t==='hic') return h+hicCard(dp,note)+(dp.coach?cpCard(dp):'')+sessTail(dp,true);
   if(dp.t==='cp') return h+warmupCard(sel)+cpCard(dp)+sessTail(dp,true);
   if(dp.t==='rm5'||dp.t==='test'){
-    if(sel===todayStr()&&!viewing) h+=`<button class="btn primary" style="width:100%;padding:14px" data-act="lsstart">${lg(sel).done?'Reopen session mode':'Start session mode'}</button>`;
+    h+=testBriefCard(wk,dp);
     if(dp.note) h+=`<div class="banner info"><div>${esc(dp.note)}</div></div>`;
     h+=warmupCard(sel);
     if(dp.jumps) h+=plyoWarmBlock(lg(sel).plyo||{},' card')+jumpCard('First, before any lifting.');
@@ -10657,7 +10683,7 @@ function vStatus(){
   h+=energyCard(t);
   // --- strength
   const curC=wk.kind==='cycle'?wk.cycle:(wk.nextCycle||wk.refCycle);
-  h+=`<div class="card"><div class="lift-h"><h3>Strength</h3><span class="small muted">Current max and where it has gone</span></div>${strengthRows(curC)}<div class="small muted">Max by cycle, with every projection, is charted in History.</div></div>`;
+  h+=`<div class="card"><div class="lift-h"><h3>Strength</h3><span class="small muted">Current max and where it has gone</span></div>${strengthRows(curC)}<div><button class="linkb" data-act="histgo" data-sec="maxes">Maxes by cycle and projections in History \u2192</button></div></div>`;
   // --- conditioning
   {
     const all=hicSessions();
@@ -10701,13 +10727,13 @@ function vStatus(){
         h+=`<div class="note">${bm.auto?'Picked automatically as the hard session you repeat most. ':''}${bm.due?`<b>Due:</b> ${bm.days==null?'never run':bm.days+' days since the last one'}. Run the same ${hicBook(bm.fmt)?'session':'activity and format'} to compare like with like.`:`Last run ${fmtD(bm.last.d,true)}, ${bm.days} days ago. Due again around day ${bm.every}.`}${dir!=null?` ${dir>0?'Up':dir<0?'Down':'Level'} ${dir?resLine(Math.abs(dir),bm.last.u):''} since ${fmtD(bm.first.d)}${dir&&tm?(hicBetter(bm.fmt,bm.last.v,bm.first.v)?', which is faster':', which is slower'):''}.`:''}</div></div>`;
       }
     }
-    h+=`<div class="small muted">Every activity you have logged, charted and tabled, is in History.</div>`;
+    h+=`<div><button class="linkb" data-act="histgo" data-sec="cond">All conditioning charts and logs in History \u2192</button></div>`;
     h+=`</div>`;
   }
   h+=pullupCard(t);
   h+=prBoard();
   h+=emptiesCard(); statusEmpties=null;
-  h+=`<div class="row between" style="padding:0 2px"><span class="small muted">Readiness, jumps, maxes by cycle and every session you have logged.</span><button class="btn sm" data-act="view" data-view="history">Open History</button></div>`;
+  h+=`<div class="row between" style="padding:0 2px"><span class="small muted">Readiness, jumps, maxes by cycle and every session you have logged.</span><button class="btn sm" data-act="histgo" data-sec="all">Open History</button></div>`;
   return h;
 }
 
@@ -11362,83 +11388,99 @@ function vPlanList(){
   return h;
 }
 
+let histSec='all';
+const HIST_SECS=[['all','All'],['reports','Reports'],['maxes','Maxes'],['recovery','Recovery'],['cond','Cond.'],['jumps','Jumps'],['sessions','Sessions']];
 function vHistory(){
   const t=todayStr(), wk=weekOf(t), curC=wk?(wk.kind==='cycle'?wk.cycle:(wk.nextCycle||wk.refCycle)):1;
   const list=weeks(), range={};
   for(const w of list){ if(w.kind==='cycle'){ (range[w.cycle]||(range[w.cycle]={a:w.monday,b:w.monday})).b=w.monday } }
-  let h=sixMonthCard(t)+reportsCard()+`<div class="card"><h2>Maxes by cycle</h2><p class="note" style="margin:0">Type a number to override a cycle. Blank cells follow the previous cycle plus the increment. Later cycles update automatically.</p><div class="tbl-wrap"><table><thead><tr><th>Cycle</th><th>Dates</th>${activeLifts().map(k=>`<th class="n">${esc(liftName(k))}</th>`).join('')}</tr></thead><tbody>`;
-  for(let c=1;c<=curC+(viewing?0:2);c++){
-    const m=maxFor(c), r=range[c], o=plan.cycleMaxes[c]||{};
-    h+=`<tr class="${c===curC?'cur':c<curC?'past':''}"><td><b>${c}</b></td><td class="small mono">${r?fmtD(r.a)+'–'+fmtD(addDays(r.b,4)):''}</td>${activeLifts().map(k=>c===1&&(o[k]==null||o[k]==='')?`<td class="n"><span title="Set in Setup">${m[k]?n(m[k].v):'—'}</span></td>`:`<td class="n"><input type="number" inputmode="decimal" step="any" id="cm-${c}-${k}" data-cmax="${c}.${k}" value="${o[k]??''}" placeholder="${m[k]?n(m[k].v):''}" aria-label="Cycle ${c} ${esc(liftName(k))}"></td>`).join('')}</tr>`;
-  }
-  h+=`</tbody></table>`;
-  // The line per lift, moved here from Status: a trend belongs where the table is.
-  {
-    let g='', anyChart=false;
-    for(const k of activeLifts()){
-      const pts=[];for(let c=1;c<=curC+(viewing?0:1);c++){const m=maxFor(c)[k];if(m)pts.push({y:m.v,xl:'C'+c,hollow:c>curC,tip:`Cycle ${c}: ${n(m.v)} ${u()}${m.src==='set'?' (tested/set)':m.src==='proj'?' (projected)':''}`})}
-      const cur=maxFor(curC)[k], base=maxFor(1)[k], hv=heavySet(k);
-      if(pts.length<2&&!hv) continue;
-      if(pts.length>=2) anyChart=true;
-      // Where the number came from. A set logged heavier than prescribed is the only
-      // thing here that is evidence of a new max rather than a restatement of the old.
-      let note='';
-      if(hv){
-        let say='';
-        if(hv.off){ const d=Math.round(hv.e-hv.max);
-          say=` You logged your own weight, which implies <b class="mono">${n(Math.round(hv.e))}</b> — ${d===0?'the max it replaced':(d>0?n(d)+' '+u()+' above':n(-d)+' '+u()+' below')+' the max for that cycle'}.`; }
-        else if(hv.grinder) say=' It ground, which is what the end-of-cycle review reads.';
-        note=`<div class="small muted">Heaviest set completed: <b class="mono">${fmtLoad(k,hv.w)} × ${hv.r}</b> at ${hv.p}% on ${fmtD(hv.d,true)}.${say}</div>`;
-      }
-      g+=`<div class="sm"><div class="sm-h"><b>${esc(liftName(k))}</b>${cur?`<span class="v">${n(cur.v)}<small>${u()}${base&&cur.v!==base.v?` · ${cur.v>base.v?'+':''}${n(cur.v-base.v)} since C1`:''}</small></span>`:''}</div>${pts.length>=2?lineChart(pts,{label:liftName(k)+' max by cycle',minStep:+plan.round[k]||5}):''}${note}</div>`;
+  const show=k=>histSec==='all'||histSec===k;
+  let h=`<div class="card" style="padding:10px 12px"><div class="seg" role="tablist" aria-label="History sections">${HIST_SECS.map(([v,l])=>`<button class="segb pv${histSec===v?' on':''}" role="tab" aria-selected="${histSec===v}" data-act="histsec" data-v="${v}">${l}</button>`).join('')}</div></div>`;
+  if(show('all')) h+=sixMonthCard(t);
+  if(show('reports')) h+=reportsCard();
+  if(show('maxes')){
+    h+=`<div class="card"><h2>Maxes by cycle</h2><p class="note" style="margin:0">Type a number to override a cycle. Blank cells follow the previous cycle plus the increment. Later cycles update automatically.</p><div class="tbl-wrap"><table><thead><tr><th>Cycle</th><th>Dates</th>${activeLifts().map(k=>`<th class="n">${esc(liftName(k))}</th>`).join('')}</tr></thead><tbody>`;
+    for(let c=1;c<=curC+(viewing?0:2);c++){
+      const m=maxFor(c), r=range[c], o=plan.cycleMaxes[c]||{};
+      h+=`<tr class="${c===curC?'cur':c<curC?'past':''}"><td><b>${c}</b></td><td class="small mono">${r?fmtD(r.a)+'–'+fmtD(addDays(r.b,4)):''}</td>${activeLifts().map(k=>c===1&&(o[k]==null||o[k]==='')?`<td class="n"><span title="Set in Setup">${m[k]?n(m[k].v):'—'}</span></td>`:`<td class="n"><input type="number" inputmode="decimal" step="any" id="cm-${c}-${k}" data-cmax="${c}.${k}" value="${o[k]??''}" placeholder="${m[k]?n(m[k].v):''}" aria-label="Cycle ${c} ${esc(liftName(k))}"></td>`).join('')}</tr>`;
     }
-    if(g) h+=`<div class="sm-grid" style="margin-top:16px">${g}</div>${anyChart?'<div class="small muted">Hollow is next cycle, projected.</div>':''}`;
-  }
-  h+=`</div>`;
-  // Recovery
-  const cis=progLogs().filter(([d,L])=>L.checkin&&readiness(L.checkin)!=null).sort((a,b)=>a[0]<b[0]?1:-1).slice(0,14);
-  h+=`<div class="card"><h2>Recovery</h2>`;
-  if(!cis.length) h+=`<div class="empty">No check-ins yet. Answer the daily check-in on the Today tab and your readiness trend shows up here.</div>`;
-  else{
-    const avg=(f)=>{const xs=cis.slice(0,7).map(([d,L])=>L.checkin[f]).filter(v=>v!=null&&v!=='').map(Number);return xs.length?(xs.reduce((a,b)=>a+b,0)/xs.length):null};
-    const ar=cis.slice(0,7).map(([d,L])=>readiness(L.checkin));const ra=ar.reduce((a,b)=>a+b,0)/ar.length;
-    h+=`<div class="grid3"><div class="stack" style="gap:2px"><span class="small muted">Readiness · last 7</span><span class="big" style="font-size:34px">${Math.round(ra)}</span></div><div class="stack" style="gap:2px"><span class="small muted">Sleep · last 7</span><span class="big" style="font-size:34px">${avg('sleepH')!=null?avg('sleepH').toFixed(1):'—'}<small>h</small></span></div><div class="stack" style="gap:2px"><span class="small muted">Bodyweight</span><span class="big" style="font-size:34px">${latestBw(todayStr())?n(latestBw(todayStr())):'—'}<small>${u()}</small></span></div></div>`;
-    const rd=[];for(let i=27;i>=0;i--){const d=addDays(t,-i),r=readiness(ci(d));if(r!=null)rd.push({d,r})}
-    if(rd.length>=2) h+=`<div class="sm" style="margin:12px 0"><div class="sm-h"><b>Readiness \u00b7 28 days</b><span class="v">${rd[rd.length-1].r}<small>latest</small></span></div>${lineChart(rd.map(x=>({y:x.r,xl:fmtD(x.d),tip:`${fmtD(x.d,true)}: readiness ${x.r}`})),{min:0,max:100,label:'Readiness'})}</div>`;
-    h+=`<div class="tbl-wrap"><table><thead><tr><th>Date</th><th class="n">Ready</th><th class="n">Sleep</th><th class="n">Energy</th><th class="n">Sore</th><th class="n">BW</th></tr></thead><tbody>${cis.map(([d,L])=>{const c=L.checkin,r=readiness(c),lv=rLevel(r);return `<tr><td>${fmtD(d,true)}</td><td class="n"><span class="chip ${lv.cls}">${r}</span></td><td class="n">${c.sleepH!=null&&c.sleepH!==''?n(c.sleepH):'—'}</td><td class="n">${c.energy||'—'}</td><td class="n">${c.soreness||'—'}</td><td class="n">${c.bw?n(c.bw):'—'}</td></tr>`}).join('')}</tbody></table></div>`;
-  }
-  h+=`</div>`;
-  // HIC
-  const hic=hicSessions().reverse();
-  h+=`<div class="card"><h2>Conditioning</h2>`;
-  if(!hic.length) h+=`<div class="empty">No conditioning logged yet. Results you enter on HIC and LISS days show up here.</div>`;
-  else{
-    const groups={};for(const x of hic) if(x.f!=='liss'&&!(HIC[x.f]||{}).noCompare&&x.v!=null){const key=hicKey(x.mod,x.f);(groups[key]=groups[key]||[]).push(x)}
-    const unitSmall=un=>un==='mm:ss'?'':`<small style="font-size:13px;color:var(--muted);margin-left:3px">${esc(un)}</small>`;
-    const top=Object.keys(groups).sort((a,b)=>groups[b].length-groups[a].length).slice(0,4);
-    if(top.length) h+=`<div class="grid4">${top.map(key=>{const xs=groups[key],[m,f]=key.split('|'),b=hicBest(f,xs);return `<div class="stack" style="gap:2px"><span class="small muted">${hicTitle(m,f)}</span><span class="big" style="font-size:34px">${resStr(b,xs[0].u)}${unitSmall(xs[0].u)}</span><span class="small muted">best · ${xs.length} logged</span></div>`}).join('')}</div>`;
+    h+=`</tbody></table>`;
+    // The line per lift, moved here from Status: a trend belongs where the table is.
     {
-      const keys=Object.keys(groups).sort((a,b)=>groups[b].length-groups[a].length).slice(0,6);
-      const g=keys.map(key=>{const xs=groups[key].slice().reverse().slice(-24),[m,f]=key.split('|'),best=hicBest(f,xs),un=xs[xs.length-1].u;
-        if(xs.length<2) return '';
-        return `<div class="sm"><div class="sm-h"><b>${hicTitle(m,f)}</b><span class="v">${resStr(best,un)}<small>${un==='mm:ss'?'':esc(un)+' '}best</small></span></div>${lineChart(xs.map(x=>({y:x.v,xl:fmtD(x.d),tip:`${fmtD(x.d,true)}: ${resLine(x.v,x.u)}`})),{label:hicTitle(m,f).replace(' \u00b7 ',' '),minStep:1})}</div>`}).filter(Boolean).join('');
-      if(g) h+=`<div class="sm-grid" style="margin:16px 0">${g}</div>`;
+      let g='', anyChart=false;
+      for(const k of activeLifts()){
+        const pts=[];for(let c=1;c<=curC+(viewing?0:1);c++){const m=maxFor(c)[k];if(m)pts.push({y:m.v,xl:'C'+c,hollow:c>curC,tip:`Cycle ${c}: ${n(m.v)} ${u()}${m.src==='set'?' (tested/set)':m.src==='proj'?' (projected)':''}`})}
+        const cur=maxFor(curC)[k], base=maxFor(1)[k], hv=heavySet(k);
+        if(pts.length<2&&!hv) continue;
+        if(pts.length>=2) anyChart=true;
+        // Where the number came from. A set logged heavier than prescribed is the only
+        // thing here that is evidence of a new max rather than a restatement of the old.
+        let note='';
+        if(hv){
+          let say='';
+          if(hv.off){ const d=Math.round(hv.e-hv.max);
+            say=` You logged your own weight, which implies <b class="mono">${n(Math.round(hv.e))}</b> — ${d===0?'the max it replaced':(d>0?n(d)+' '+u()+' above':n(-d)+' '+u()+' below')+' the max for that cycle'}.`; }
+          else if(hv.grinder) say=' It ground, which is what the end-of-cycle review reads.';
+          note=`<div class="small muted">Heaviest set completed: <b class="mono">${fmtLoad(k,hv.w)} × ${hv.r}</b> at ${hv.p}% on ${fmtD(hv.d,true)}.${say}</div>`;
+        }
+        g+=`<div class="sm"><div class="sm-h"><b>${esc(liftName(k))}</b>${cur?`<span class="v">${n(cur.v)}<small>${u()}${base&&cur.v!==base.v?` · ${cur.v>base.v?'+':''}${n(cur.v-base.v)} since C1`:''}</small></span>`:''}</div>${pts.length>=2?lineChart(pts,{label:liftName(k)+' max by cycle',minStep:+plan.round[k]||5}):''}${note}</div>`;
+      }
+      if(g) h+=`<div class="sm-grid" style="margin-top:16px">${g}</div>${anyChart?'<div class="small muted">Hollow is next cycle, projected.</div>':''}`;
     }
-    h+=`<div class="tbl-wrap"><table><thead><tr><th>Date</th><th>Format</th><th>Activity</th><th class="n">Result</th></tr></thead><tbody>${hic.slice(0,20).map(x=>`<tr><td>${fmtD(x.d,true)}</td><td>${HIC[x.f].name}${x.shape?` <span class="small muted">${esc(x.shape)}</span>`:''}</td><td>${hicBook(x.f)?'<span class="small muted">TB II</span>':esc(x.mod==='other'&&x.what?x.what:MOD[x.mod].name)}${x.load?` <span class="small muted">(${n(x.load)} ${u()})</span>`:''}</td><td class="n">${[x.v!=null?resLine(x.v,x.u):'',x.min?x.min+' min':'',x.elev?'↑'+n(x.elev)+' '+elevUnit():'',flatEquiv(x)!=null?'≈ '+n(flatEquiv(x))+' '+x.u+' flat':''].filter(Boolean).join(' · ')||'—'}</td></tr>`).join('')}</tbody></table></div>`;
+    h+=`</div>`;
   }
-  h+=`</div>`;
+  // Recovery
+  if(show('recovery')){
+    const cis=progLogs().filter(([d,L])=>L.checkin&&readiness(L.checkin)!=null).sort((a,b)=>a[0]<b[0]?1:-1).slice(0,14);
+    h+=`<div class="card"><h2>Recovery</h2>`;
+    if(!cis.length) h+=`<div class="empty">No check-ins yet. Answer the daily check-in on the Today tab and your readiness trend shows up here.</div>`;
+    else{
+      const avg=(f)=>{const xs=cis.slice(0,7).map(([d,L])=>L.checkin[f]).filter(v=>v!=null&&v!=='').map(Number);return xs.length?(xs.reduce((a,b)=>a+b,0)/xs.length):null};
+      const ar=cis.slice(0,7).map(([d,L])=>readiness(L.checkin));const ra=ar.reduce((a,b)=>a+b,0)/ar.length;
+      h+=`<div class="grid3"><div class="stack" style="gap:2px"><span class="small muted">Readiness · last 7</span><span class="big" style="font-size:34px">${Math.round(ra)}</span></div><div class="stack" style="gap:2px"><span class="small muted">Sleep · last 7</span><span class="big" style="font-size:34px">${avg('sleepH')!=null?avg('sleepH').toFixed(1):'—'}<small>h</small></span></div><div class="stack" style="gap:2px"><span class="small muted">Bodyweight</span><span class="big" style="font-size:34px">${latestBw(todayStr())?n(latestBw(todayStr())):'—'}<small>${u()}</small></span></div></div>`;
+      const rd=[];for(let i=27;i>=0;i--){const d=addDays(t,-i),r=readiness(ci(d));if(r!=null)rd.push({d,r})}
+      if(rd.length>=2) h+=`<div class="sm" style="margin:12px 0"><div class="sm-h"><b>Readiness \u00b7 28 days</b><span class="v">${rd[rd.length-1].r}<small>latest</small></span></div>${lineChart(rd.map(x=>({y:x.r,xl:fmtD(x.d),tip:`${fmtD(x.d,true)}: readiness ${x.r}`})),{min:0,max:100,label:'Readiness'})}</div>`;
+      h+=`<div class="tbl-wrap"><table><thead><tr><th>Date</th><th class="n">Ready</th><th class="n">Sleep</th><th class="n">Energy</th><th class="n">Sore</th><th class="n">BW</th></tr></thead><tbody>${cis.map(([d,L])=>{const c=L.checkin,r=readiness(c),lv=rLevel(r);return `<tr><td>${fmtD(d,true)}</td><td class="n"><span class="chip ${lv.cls}">${r}</span></td><td class="n">${c.sleepH!=null&&c.sleepH!==''?n(c.sleepH):'—'}</td><td class="n">${c.energy||'—'}</td><td class="n">${c.soreness||'—'}</td><td class="n">${c.bw?n(c.bw):'—'}</td></tr>`}).join('')}</tbody></table></div>`;
+    }
+    h+=`</div>`;
+  }
+  // HIC
+  if(show('cond')){
+    const hic=hicSessions().reverse();
+    h+=`<div class="card"><h2>Conditioning</h2>`;
+    if(!hic.length) h+=`<div class="empty">No conditioning logged yet. Results you enter on HIC and LISS days show up here.</div>`;
+    else{
+      const groups={};for(const x of hic) if(x.f!=='liss'&&!(HIC[x.f]||{}).noCompare&&x.v!=null){const key=hicKey(x.mod,x.f);(groups[key]=groups[key]||[]).push(x)}
+      const unitSmall=un=>un==='mm:ss'?'':`<small style="font-size:13px;color:var(--muted);margin-left:3px">${esc(un)}</small>`;
+      const top=Object.keys(groups).sort((a,b)=>groups[b].length-groups[a].length).slice(0,4);
+      if(top.length) h+=`<div class="grid4">${top.map(key=>{const xs=groups[key],[m,f]=key.split('|'),b=hicBest(f,xs);return `<div class="stack" style="gap:2px"><span class="small muted">${hicTitle(m,f)}</span><span class="big" style="font-size:34px">${resStr(b,xs[0].u)}${unitSmall(xs[0].u)}</span><span class="small muted">best · ${xs.length} logged</span></div>`}).join('')}</div>`;
+      {
+        const keys=Object.keys(groups).sort((a,b)=>groups[b].length-groups[a].length).slice(0,6);
+        const g=keys.map(key=>{const xs=groups[key].slice().reverse().slice(-24),[m,f]=key.split('|'),best=hicBest(f,xs),un=xs[xs.length-1].u;
+          if(xs.length<2) return '';
+          return `<div class="sm"><div class="sm-h"><b>${hicTitle(m,f)}</b><span class="v">${resStr(best,un)}<small>${un==='mm:ss'?'':esc(un)+' '}best</small></span></div>${lineChart(xs.map(x=>({y:x.v,xl:fmtD(x.d),tip:`${fmtD(x.d,true)}: ${resLine(x.v,x.u)}`})),{label:hicTitle(m,f).replace(' \u00b7 ',' '),minStep:1})}</div>`}).filter(Boolean).join('');
+        if(g) h+=`<div class="sm-grid" style="margin:16px 0">${g}</div>`;
+      }
+      h+=`<div class="tbl-wrap"><table><thead><tr><th>Date</th><th>Format</th><th>Activity</th><th class="n">Result</th></tr></thead><tbody>${hic.slice(0,20).map(x=>`<tr><td>${fmtD(x.d,true)}</td><td>${HIC[x.f].name}${x.shape?` <span class="small muted">${esc(x.shape)}</span>`:''}</td><td>${hicBook(x.f)?'<span class="small muted">TB II</span>':esc(x.mod==='other'&&x.what?x.what:MOD[x.mod].name)}${x.load?` <span class="small muted">(${n(x.load)} ${u()})</span>`:''}</td><td class="n">${[x.v!=null?resLine(x.v,x.u):'',x.min?x.min+' min':'',x.elev?'↑'+n(x.elev)+' '+elevUnit():'',flatEquiv(x)!=null?'≈ '+n(flatEquiv(x))+' '+x.u+' flat':''].filter(Boolean).join(' · ')||'—'}</td></tr>`).join('')}</tbody></table></div>`;
+    }
+    h+=`</div>`;
+  }
   // Jumps
-  const jm=progLogs().filter(([d,L])=>(L.plyo&&(L.plyo.best||L.plyo.mark))||(L.jumps&&(L.jumps.broad||L.jumps.vertical))).sort((a,b)=>a[0]<b[0]?1:-1);
-  h+=`<div class="card"><h2>Jumps</h2>`;
-  {
-    const bj=jm.map(([d,L])=>({d,v:+((L.jumps&&L.jumps.broad)||(L.plyo&&(L.plyo.best||L.plyo.mark))||0)})).filter(x=>x.v).sort((a,b)=>a.d<b.d?-1:1).slice(-24);
-    if(bj.length>=2) h+=`<div class="sm" style="margin-bottom:12px"><div class="sm-h"><b>Broad jump</b><span class="v">${r1(Math.max(...bj.map(x=>x.v)))}<small>in best</small></span></div>${lineChart(bj.map(x=>({y:x.v,xl:fmtD(x.d),tip:`${fmtD(x.d,true)}: ${r1(x.v)} in`})),{label:'Broad jump',minStep:1})}</div>`;
+  if(show('jumps')){
+    const jm=progLogs().filter(([d,L])=>(L.plyo&&(L.plyo.best||L.plyo.mark))||(L.jumps&&(L.jumps.broad||L.jumps.vertical))).sort((a,b)=>a[0]<b[0]?1:-1);
+    h+=`<div class="card"><h2>Jumps</h2>`;
+    {
+      const bj=jm.map(([d,L])=>({d,v:+((L.jumps&&L.jumps.broad)||(L.plyo&&(L.plyo.best||L.plyo.mark))||0)})).filter(x=>x.v).sort((a,b)=>a.d<b.d?-1:1).slice(-24);
+      if(bj.length>=2) h+=`<div class="sm" style="margin-bottom:12px"><div class="sm-h"><b>Broad jump</b><span class="v">${r1(Math.max(...bj.map(x=>x.v)))}<small>in best</small></span></div>${lineChart(bj.map(x=>({y:x.v,xl:fmtD(x.d),tip:`${fmtD(x.d,true)}: ${r1(x.v)} in`})),{label:'Broad jump',minStep:1})}</div>`;
+    }
+    h+=jm.length?`<div class="tbl-wrap"><table><thead><tr><th>Date</th><th class="n">Broad</th><th class="n">Vertical</th><th class="n">Triple</th></tr></thead><tbody>${jm.slice(0,15).map(([d,L])=>`<tr><td>${fmtD(d,true)}</td><td class="n">${n((L.jumps&&L.jumps.broad)||(L.plyo&&(L.plyo.best||L.plyo.mark)))}</td><td class="n">${n(L.jumps&&L.jumps.vertical)}</td><td class="n">${n(L.jumps&&L.jumps.triple)}</td></tr>`).join('')}</tbody></table></div>`:`<div class="empty">No jumps yet. Log Thursday's first broad jump on the plyo card, or a full set on a test day.</div>`;
+    h+=`</div>`;
   }
-  h+=jm.length?`<div class="tbl-wrap"><table><thead><tr><th>Date</th><th class="n">Broad</th><th class="n">Vertical</th><th class="n">Triple</th></tr></thead><tbody>${jm.slice(0,15).map(([d,L])=>`<tr><td>${fmtD(d,true)}</td><td class="n">${n((L.jumps&&L.jumps.broad)||(L.plyo&&(L.plyo.best||L.plyo.mark)))}</td><td class="n">${n(L.jumps&&L.jumps.vertical)}</td><td class="n">${n(L.jumps&&L.jumps.triple)}</td></tr>`).join('')}</tbody></table></div>`:`<div class="empty">No jumps yet. Log Thursday's first broad jump on the plyo card, or a full set on a test day.</div>`;
-  h+=`</div>`;
   // Sessions
-  const ss=progLogs().filter(([d,L])=>L.done||L.notes).sort((a,b)=>a[0]<b[0]?1:-1).slice(0,20);
-  h+=`<div class="card"><h2>Recent sessions</h2>`+(ss.length?`<div class="tbl-wrap"><table><thead><tr><th>Date</th><th>Session</th><th class="n">RPE</th><th>Notes</th></tr></thead><tbody>${ss.map(([d,L])=>`<tr><td><button class="btn sm ghost" data-act="open" data-date="${d}">${fmtD(d,true)}</button></td><td>${esc(dayPlan(d).short||'')}</td><td class="n">${L.rpe||'—'}</td><td class="small">${esc((L.notes||'').slice(0,80))}</td></tr>`).join('')}</tbody></table></div>`:`<div class="empty">Nothing logged yet. Mark a session done on Today and it appears here with its RPE and notes.</div>`)+`</div>`;
+  if(show('sessions')){
+    const ss=progLogs().filter(([d,L])=>L.done||L.notes).sort((a,b)=>a[0]<b[0]?1:-1).slice(0,20);
+    h+=`<div class="card"><h2>Recent sessions</h2>`+(ss.length?`<div class="tbl-wrap"><table><thead><tr><th>Date</th><th>Session</th><th class="n">RPE</th><th>Notes</th></tr></thead><tbody>${ss.map(([d,L])=>`<tr><td><button class="btn sm ghost" data-act="open" data-date="${d}">${fmtD(d,true)}</button></td><td>${esc(dayPlan(d).short||'')}</td><td class="n">${L.rpe||'—'}</td><td class="small">${esc((L.notes||'').slice(0,80))}</td></tr>`).join('')}</tbody></table></div>`:`<div class="empty">Nothing logged yet. Mark a session done on Today and it appears here with its RPE and notes.</div>`)+`</div>`;
+  }
   return h;
 }
 
@@ -12863,9 +12905,10 @@ function citeLine(cites){
 }
 function vCoach(){
   coachLoad();
-  const turns=coach.turns;
-  let h=`<div class="card"><div class="lift-h"><h2>Coach</h2>${coach.cap?`<span class="small muted">${coach.used||0} of ${coach.cap} this month</span>`:''}</div>
-  <p class="note" style="margin:0">It can read your plan, your last four weeks, this app\u2019s Guide, your copies of the four Tactical Barbell books and Louie Simmons\u2019s <i>Westside Barbell Book of Methods</i>, Steve House\u2019s <i>Training for the New Alpinism</i>, <i>Training for the Uphill Athlete</i> and <i>Beyond the Mountain</i>; for the mountains, <i>Mountaineering: The Freedom of the Hills</i>, Bruce Tremper\u2019s <i>Staying Alive in Avalanche Terrain</i>, <i>NOLS Wilderness Medicine</i> and the Army\u2019s mountaineering and survival manuals; Mountain Tactical Institute\u2019s article archive and member training plans, which it searches itself, and will search the web when they do not cover something. It explains avalanche terrain and wilderness first aid from the books, but it will not tell you a slope or route is safe, and it is not a doctor: check the avalanche forecast, take a course, and call for help when it says to. It cannot change anything by itself. A few of its suggestions come with an Apply button, which says exactly what it will change and can be undone; the rest you act on yourself.</p>`;
+  const turns=coach.turns, hasTurns=!!(turns&&turns.length);
+  const about=`It can read your plan, your last four weeks, this app\u2019s Guide, your copies of the four Tactical Barbell books and Louie Simmons\u2019s <i>Westside Barbell Book of Methods</i>, Steve House\u2019s <i>Training for the New Alpinism</i>, <i>Training for the Uphill Athlete</i> and <i>Beyond the Mountain</i>; for the mountains, <i>Mountaineering: The Freedom of the Hills</i>, Bruce Tremper\u2019s <i>Staying Alive in Avalanche Terrain</i>, <i>NOLS Wilderness Medicine</i> and the Army\u2019s mountaineering and survival manuals; Mountain Tactical Institute\u2019s article archive and member training plans, which it searches itself, and will search the web when they do not cover something. It explains avalanche terrain and wilderness first aid from the books, but it will not tell you a slope or route is safe, and it is not a doctor: check the avalanche forecast, take a course, and call for help when it says to. It cannot change anything by itself. A few of its suggestions come with an Apply button, which says exactly what it will change and can be undone; the rest you act on yourself.`;
+  let h=`<div class="card"><div class="lift-h"><h2>Coach</h2><div class="row" style="gap:8px;align-items:center">${coach.cap?`<span class="small muted">${coach.used||0} of ${coach.cap} this month</span>`:''}${hasTurns?`<button class="btn sm ghost" data-act="coachjump">Ask</button>`:''}</div></div>
+  ${hasTurns?`<details class="plain" data-px="coach-about"${openPx.has('coach-about')?' open':''}><summary>What the coach can read</summary><p class="note" style="margin:4px 0 0">${about}</p></details>`:`<p class="note" style="margin:0">${about}</p>`}`;
   if(coach.configured===false) h+=`<div class="banner warn"><div class="small">No API key set on the server, so the coach cannot answer yet.</div></div>`;
   h+=`</div>`;
 
@@ -12873,27 +12916,41 @@ function vCoach(){
   if(turns===null) h+=`<div class="card"><p class="small muted" style="margin:0">Loading…</p></div>`;
   else if(!turns.length) h+=`<div class="card"><p class="note" style="margin:0">Ask it anything about your training. It answers from the books first and says so when it is going beyond them, and it remembers what you have been talking about, whatever the subject, so you can just say “why?”</p></div>`;
 
-  // One continuous conversation (3.90), so a change of day is marked where it happens.
-  let day0='';
-  for(const x of (turns||[])){
-    const dd=x.asked_at?realDay(x.asked_at):'';
-    if(dd&&dd!==day0){ day0=dd; h+=`<div class="divider">${esc(dd===realToday()?'Today':fmtLong(dd))}</div>` }
-    h+=`<div class="card coach-t"><div class="coach-q">${esc(x.question)}</div>`;
-    if(x.pending) h+=`<div class="small muted">Thinking…</div>`;
+  const turnCard=x=>{
+    let g=`<div class="card coach-t"><div class="coach-q">${esc(x.question)}</div>`;
+    if(x.pending) g+=`<div class="small muted">Thinking…</div>`;
     else{
-      h+=`<div class="coach-a">${mdLite(x.answer)}</div>`;
+      g+=`<div class="coach-a">${mdLite(x.answer)}</div>`;
       if(coach.last&&coach.last.id===x.id&&coach.last.truncated)
-        h+=`<div class="note">That answer hit its length limit, so it stops short. Ask for the rest, or ask something narrower.</div>`;
+        g+=`<div class="note">That answer hit its length limit, so it stops short. Ask for the rest, or ask something narrower.</div>`;
       const sugg=coach.last&&coach.last.id===x.id?coach.last.suggestions:null;
       if(sugg&&sugg.length){
-        h+=`<div class="small muted" style="font-weight:650;margin-top:8px">Worth considering</div>`;
-        sugg.forEach((s,i)=>{ h+=suggHtml(s,'last',i) });
-        h+=`<div class="small muted">Nothing is applied until you tap Apply. The rest is yours to do.</div>`;
+        g+=`<div class="small muted" style="font-weight:650;margin-top:8px">Worth considering</div>`;
+        sugg.forEach((s,i)=>{ g+=suggHtml(s,'last',i) });
+        g+=`<div class="small muted">Nothing is applied until you tap Apply. The rest is yours to do.</div>`;
       }
-      h+=citeLine(x.cites);
+      g+=citeLine(x.cites);
     }
-    h+=`</div>`;
+    return g+`</div>`;
+  };
+  // Group turns by day; earlier days collapse so the latest exchange and reply box sit closer to the top.
+  const buckets=[];
+  for(const x of (turns||[])){
+    const dd=x.asked_at?realDay(x.asked_at):'';
+    const prev=buckets[buckets.length-1];
+    if(prev&&prev.dd===dd) prev.items.push(x); else buckets.push({dd,items:[x]});
   }
+  buckets.forEach((b,bi)=>{
+    const lbl=b.dd?(b.dd===realToday()?'Today':fmtLong(b.dd)):'Earlier';
+    const isLatest=bi===buckets.length-1||b.items.some(x=>x.pending);
+    if(isLatest){
+      if(b.dd) h+=`<div class="divider">${esc(lbl)}</div>`;
+      h+=b.items.map(turnCard).join('');
+    } else {
+      const k='cday-'+(b.dd||bi);
+      h+=`<details class="coach-day" data-px="${esc(k)}"${openPx.has(k)?' open':''}><summary><span>${esc(lbl)}</span><span class="small muted">${b.items.length} question${b.items.length===1?'':'s'}</span></summary><div class="stack">${b.items.map(turnCard).join('')}</div></details>`;
+    }
+  });
 
   h+=`<div class="card"><label class="f">${(turns||[]).length?'Reply':'Ask'}<textarea id="coach-q" data-coachq="1" rows="3" placeholder="${(turns||[]).length?'Follow up, or ask something else…':'e.g. I have missed two HICs this week, what should I drop?'}">${esc(coach.q)}</textarea></label>
   <div class="row" style="gap:10px;align-items:center"><button class="btn primary" data-act="coachask" ${coach.busy||!coach.q.trim()?'disabled':''}>${coach.busy?'Thinking…':'Send'}</button>
@@ -13751,7 +13808,7 @@ document.addEventListener('toggle',e=>{
 document.addEventListener('change',e=>{ const t0=e.target; if(t0.dataset&&t0.dataset.actChange){ if(t0.dataset.actChange==='wzbb'){ if(wz){wz.bb=t0.checked; render()} return } if(t0.dataset.actChange==='wzplyo'){ if(wz){wz.plyo=t0.checked; render()} return } setLog(sel,'hic.iv.'+(t0.dataset.actChange==='ivwarm'?'warm':'cool'),t0.checked); render(); return; } });
 document.addEventListener('change',e=>{ const t=e.target; if(t.dataset.bind||t.dataset.pbind||t.dataset.cmax||t.dataset.calc||t.dataset.accday||t.dataset.mobday||t.dataset.trvday||t.dataset.np) render(); });
 // Top-level navigation: the tabs and the account menu. Remembers the tab across loads.
-function goView(v){view=v;try{localStorage.setItem('ob.view',view)}catch(err){}render();window.scrollTo(0,0)}
+function goView(v){if(v==='history')histSec='all';view=v;try{localStorage.setItem('ob.view',view)}catch(err){}render();window.scrollTo(0,0)}
 document.getElementById('nav').addEventListener('click',e=>{const b=e.target.closest('button[data-view]');if(!b)return;goView(b.dataset.view)});
 document.getElementById('main').addEventListener('click',e=>{
   // A read-only field that selects itself on tap (the calendar address). Delegated
@@ -13768,7 +13825,10 @@ document.getElementById('main').addEventListener('click',e=>{
   if(a==='platetoggle'){const v=+b.dataset.v,cur=plateSet();const next=cur.includes(v)?cur.filter(x=>x!==v):[...cur,v];if(!next.length)return;mutatePlan(p=>{p.plates=Object.assign({},p.plates||{},{[u()]:next.sort((a,b)=>b-a)})});return}
   if(a==='bookcadence'&&!viewing){replan('Set to the book\u2019s cadence',p=>{p.testEvery=2;p.deloadEvery=0});return}
   if(a==='deloadevery'&&!viewing){const v=+b.dataset.v;if((+plan.deloadEvery||0)===v)return;replan(v?'Deload every '+v+' cycles':'Deloads off',p=>{p.deloadEvery=v});return}
-  if(viewing&&!['go','open','view','more','updcheck','updnow','rvsel'].includes(a)){readOnly();return}
+  if(viewing&&!['go','open','view','more','updcheck','updnow','rvsel','histsec','histgo','coachjump'].includes(a)){readOnly();return}
+  if(a==='histsec'){histSec=b.dataset.v||'all';render();return}
+  if(a==='histgo'){histSec=b.dataset.sec||'all';view='history';try{localStorage.setItem('ob.view',view)}catch(err){}render();window.scrollTo(0,0);return}
+  if(a==='coachjump'){const el=document.getElementById('coach-q');if(el){if(el.scrollIntoView)el.scrollIntoView({block:'center'});el.focus()}return}
   if(a==='omsset'){omsSet(b.dataset.v==='1');return}
   if(a==='omslater'){omsArm=false;mutatePlan(p=>{p.oms.snooze=mondayOf(realToday())});return}
   if(a==='omsstart'){if(!omsArm){omsArm=true;render();setTimeout(()=>{if(omsArm){omsArm=false;render()}},4000);return} omsStart();return}

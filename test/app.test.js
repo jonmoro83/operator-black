@@ -10691,7 +10691,7 @@ test("the coach's one conversation is marked where the day changes", () => {
     { id: "3", asked_at: at("2026-11-12"), question: "third", answer: "c", cites: [] },
   ];
   const h = x.vCoach();
-  a.equal((h.match(/<div class="divider">/g) || []).length, 2, "one for each day, not each turn");
+  a.equal((h.match(/(?:<div class="divider">|<details class="coach-day")/g) || []).length, 2, "one for each day, not each turn");
   a.match(h, /<div class="divider">Today<\/div>[\s\S]*third/);
 });
 
