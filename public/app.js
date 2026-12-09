@@ -2,7 +2,7 @@
 "use strict";
 // Stamped by build.js from public/releases.js: the newest release, and the address the
 // What's new page loads the notes from. Do not edit here.
-const APP_VERSION="3.127", RELEASES_SRC="/releases.js?b=7d5047cf80";
+const APP_VERSION="3.128", RELEASES_SRC="/releases.js?b=b09532279a";
 /* ---------------- program templates ----------------
 Two independent choices, which is how the books actually present it. TB II's sample weeks
 are headed "Black + Zulu", "Black + Operator", "Black + Fighter": the strength template
@@ -12473,17 +12473,38 @@ async function adminLoadLog(force) {
   admin.logLoading = false; if (view === 'admin') render();
 }
 
-// A removal stores what it took as JSON; show it as something readable.
+const ADMIN_ACTIONS = {
+  export: 'Exported',
+  delete: 'Removed',
+  restore: 'Restored',
+  'catalog-add': 'Added / restored exercise',
+  'catalog-hide': 'Retired exercise',
+  'catalog-remove': 'Removed exercise',
+};
+
+// A removal or restore stores what it touched as JSON; show it as something readable.
 function adminDetail(raw) {
   try {
     const d = JSON.parse(raw);
-    const bits = [];
-    if (d.docs != null) bits.push(d.docs + ' document' + (d.docs === 1 ? '' : 's'));
-    if (d.backups != null) bits.push(d.backups + ' backup' + (d.backups === 1 ? '' : 's'));
-    if (d.calendar) bits.push('calendar feed');
-    if (d.alerts) bits.push('alerts');
-    return bits.join(', ');
-  } catch { return String(raw).slice(0, 80) }
+    if (d && typeof d === 'object') {
+      if (d.from != null) {
+        const bits = ['from ' + d.from];
+        if (d.logs != null) bits.push(d.logs + ' logged day' + (d.logs === 1 ? '' : 's'));
+        if (d.programs) bits.push(d.programs + ' program' + (d.programs === 1 ? '' : 's'));
+        if (d.safety) bits.push('safety ' + d.safety);
+        return bits.join(', ');
+      }
+      const bits = [];
+      if (d.docs != null) bits.push(d.docs + ' document' + (d.docs === 1 ? '' : 's'));
+      if (d.backups != null) bits.push(d.backups + ' backup' + (d.backups === 1 ? '' : 's'));
+      if (d.calendar) bits.push('calendar feed');
+      if (d.coach) bits.push('coach history');
+      if (d.reports) bits.push('reports');
+      if (d.alerts) bits.push('alerts');
+      return bits.join(', ');
+    }
+  } catch {}
+  return String(raw).slice(0, 80);
 }
 async function adminBackups(who) {
   admin.bkFor = who; admin.bk = null; admin.bkErr = null; render();
@@ -12622,16 +12643,18 @@ function vAdmin() {
 
   h += vCatalog();
   h += `<div class="card"><div class="lift-h"><h2>Audit log</h2><button class="btn sm ghost" data-act="adminlog">Refresh</button></div>
-  <p class="note" style="margin:0">Every export and every removal, newest first. Written by the server as it happens; there is no route that edits or clears it.</p>`;
+  <p class="note" style="margin:0">Exports, restores, removals and shared exercise changes, newest first. Written by the server as they happen; there is no route that edits or clears it.</p>`;
   if (admin.logErr) h += `<div class="banner warn"><div>${esc(admin.logErr)}</div></div>`;
   if (!admin.log) { h += `<div class="small muted">${admin.logLoading ? 'Loading\u2026' : ''}</div>`; adminLoadLog(); }
   else if (!admin.log.length) h += `<div class="small muted">Nothing yet.</div>`;
   else h += `<div class="stack" style="gap:8px">${admin.log.map(e => {
     const d = new Date(e.at);
     const when = `${fmtD(d.toISOString().slice(0, 10), true)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    const label = ADMIN_ACTIONS[e.action] || e.action;
+    const det = e.detail ? adminDetail(e.detail) : '';
     return `<div class="small" style="border-top:1px solid var(--line);padding-top:6px">
-      <b>${e.action === 'delete' ? 'Removed' : 'Exported'}</b> ${esc(e.subject)}
-      <div class="muted">${esc(when)} \u00b7 by ${esc(e.actor)}${e.detail ? ' \u00b7 ' + esc(adminDetail(e.detail)) : ''}</div></div>`;
+      <b>${esc(label)}</b> ${esc(e.subject)}
+      <div class="muted">${esc(when)} \u00b7 by ${esc(e.actor)}${det ? ' \u00b7 ' + esc(det) : ''}</div></div>`;
   }).join('')}</div>`;
   return h + `</div>`;
 }

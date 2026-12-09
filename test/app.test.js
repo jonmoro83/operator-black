@@ -3214,8 +3214,13 @@ test("the audit log shows what happened, and can be refreshed after it happens",
   x.view = "admin"; x.amAdmin = true; x.loaded = true;
   x.admin = { me: "me@example.com", list: [], log: [
     { at: Date.parse("2026-10-07T20:04:59Z"), actor: "me@example.com", action: "export", subject: "them@example.com", detail: "" },
+    { at: Date.parse("2026-10-07T20:06:00Z"), actor: "me@example.com", action: "restore", subject: "them@example.com",
+      detail: JSON.stringify({ from: "2026-10-01-manual", safety: "2026-10-07-before-restore-200600", plan: true, logs: 4, programs: 1 }) },
+    { at: Date.parse("2026-10-07T20:07:00Z"), actor: "me@example.com", action: "catalog-add", subject: "cat-spider-curl", detail: "Spider curl" },
+    { at: Date.parse("2026-10-07T20:08:00Z"), actor: "me@example.com", action: "catalog-hide", subject: "curl", detail: "Bicep curl" },
+    { at: Date.parse("2026-10-07T20:09:00Z"), actor: "me@example.com", action: "catalog-remove", subject: "cat-spider-curl", detail: "" },
     { at: Date.parse("2026-10-07T20:10:00Z"), actor: "me@example.com", action: "delete", subject: "gone@example.com",
-      detail: JSON.stringify({ docs: 11, backups: 3, calendar: true, alerts: true }) },
+      detail: JSON.stringify({ docs: 11, backups: 3, calendar: true, coach: true, reports: true, alerts: true }) },
   ] };
 
   const h = x.vAdmin();
@@ -3223,8 +3228,13 @@ test("the audit log shows what happened, and can be refreshed after it happens",
   a.ok(!/What administrators have done/.test(h));
 
   a.match(h, /Exported<\/b> them@example\.com/, "an export reads as an export");
+  a.match(h, /Restored<\/b> them@example\.com/, "a restore reads as a restore");
+  a.match(h, /from 2026-10-01-manual, 4 logged days, 1 program, safety 2026-10-07-before-restore-200600/, "restore details render cleanly");
+  a.match(h, /Added \/ restored exercise<\/b> cat-spider-curl/, "catalog additions read cleanly");
+  a.match(h, /Retired exercise<\/b> curl/, "catalog retirements read cleanly");
+  a.match(h, /Removed exercise<\/b> cat-spider-curl/, "catalog removals read cleanly");
   a.match(h, /Removed<\/b> gone@example\.com/, "and a removal as a removal");
-  a.match(h, /11 documents, 3 backups, calendar feed, alerts/, "with what a removal actually took");
+  a.match(h, /11 documents, 3 backups, calendar feed, coach history, reports, alerts/, "with what a removal actually took");
   a.match(h, /by me@example\.com/, "and who did it");
 
   // The old version loaded once and had no way back; an export is a plain download the

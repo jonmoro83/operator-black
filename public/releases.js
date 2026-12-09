@@ -6,6 +6,10 @@
 // package.json's version has to match the top entry (a test enforces it, and the deploy
 // tag carries it), so the two move together.
 const RELEASES=[
+  {v:'3.128',date:'2026-12-09',title:"Complete account removal and accurate audit log",items:[
+    "Fixed: clearing an account from the admin screen now removes that user's coach history, plan fills, weekly debriefs, daily coach notes and bug reports along with their training log, backups, calendar feed and alerts.",
+    "Fixed: the audit log in the admin screen now labels backup restores and exercise catalog edits as what they are instead of showing every non-removal entry as an export.",
+  ]},
   {v:'3.127',date:'2026-12-07',title:"Coach replies with their buttons",items:[
     "Fixed: when the coach wrote a draft before its final reply, the draft showed with the raw reply pasted under it and the suggestions' Apply buttons were missing. The app now finds the reply and shows it with its buttons.",
   ]},

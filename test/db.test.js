@@ -238,3 +238,33 @@ test("the local-dev door only opens from this machine", async () => {
   const res = await from("203.0.113.9");
   a.equal(res.status, 503, "a request from the internet falls through to the Access check");
 });
+
+test("wiping a user deletes all of their tables in real SQLite and spares everyone else and the audit log", async () => {
+  const e = env({ ADMIN_EMAILS: ME });
+  await put(e, "plan/main", { bar: 20 }, OTHER);
+  await put(e, "plan/main", { bar: 45 }, ME);
+  e.DB.rows("INSERT INTO cal_feeds (token, user, ics, updated_at) VALUES ('t-other', ?, '', 1)", OTHER);
+  e.DB.rows("INSERT INTO cal_feeds (token, user, ics, updated_at) VALUES ('t-me', ?, '', 1)", ME);
+  e.DB.rows("INSERT INTO coach_log (id, user, asked_at, question) VALUES ('c1', ?, 1, 'q')", OTHER);
+  e.DB.rows("INSERT INTO coach_log (id, user, asked_at, question) VALUES ('c2', ?, 1, 'q')", ME);
+  e.DB.rows("INSERT INTO coach_fill (id, user, at, aim) VALUES ('f1', ?, 1, 'plan:x')", OTHER);
+  e.DB.rows("INSERT INTO coach_fill (id, user, at, aim) VALUES ('f2', ?, 1, 'plan:y')", ME);
+  e.DB.rows("INSERT INTO coach_debrief (user, week, created_at, answer) VALUES (?, '2026-10-05', 1, 'ok')", OTHER);
+  e.DB.rows("INSERT INTO coach_debrief (user, week, created_at, answer) VALUES (?, '2026-10-05', 1, 'ok')", ME);
+  e.DB.rows("INSERT INTO coach_daily (user, day, created_at, text) VALUES (?, '2026-10-05', 1, 'go')", OTHER);
+  e.DB.rows("INSERT INTO coach_daily (user, day, created_at, text) VALUES (?, '2026-10-05', 1, 'go')", ME);
+  e.DB.rows("INSERT INTO reports (user, at, kind, body) VALUES (?, 1, 'bug', 'oops')", OTHER);
+  e.DB.rows("INSERT INTO reports (user, at, kind, body) VALUES (?, 1, 'bug', 'mine')", ME);
+
+  const res = await call(e, "admin/users/" + encodeURIComponent(OTHER), { method: "DELETE", body: JSON.stringify({ confirm: OTHER }) }, ME);
+  a.equal(res.status, 200);
+  const { removed } = await res.json();
+  a.deepEqual(removed, { docs: 1, backups: 0, calendar: true, coach: true, reports: true, alerts: false });
+
+  for (const tbl of ["docs", "cal_feeds", "coach_log", "coach_fill", "coach_debrief", "coach_daily", "reports"]) {
+    a.equal(e.DB.rows(`SELECT COUNT(*) AS n FROM ${tbl} WHERE user = ?`, OTHER)[0].n, 0, `${tbl} cleared for ${OTHER}`);
+    a.equal(e.DB.rows(`SELECT COUNT(*) AS n FROM ${tbl} WHERE user = ?`, ME)[0].n, 1, `${tbl} kept for ${ME}`);
+  }
+  a.equal(e.DB.rows("SELECT COUNT(*) AS n FROM admin_log WHERE action = 'delete' AND subject = ?", OTHER)[0].n, 1, "audit entry recorded");
+});
+

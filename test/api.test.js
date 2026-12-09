@@ -396,7 +396,7 @@ statements src/api.js actually issues, over real rows. Narrow on purpose: it ans
 queries this code sends and throws on anything it does not recognise, so a new query
 cannot pass by being quietly ignored. */
 function fakeDB() {
-  const docs = [], feeds = [], adminLog = [], cat = [], libDoc = [], libChunk = [], coachRows = [], debriefs = [], fills = [], dailies = [];
+  const docs = [], feeds = [], adminLog = [], cat = [], libDoc = [], libChunk = [], coachRows = [], debriefs = [], fills = [], dailies = [], reports = [];
   // A stand-in for FTS5 MATCH, honest about the only two shapes the code builds:
   // quoted terms joined by AND or by OR. Score is -(matches), so ordering ascending
   // puts the best first, which is the direction bm25() works in.
@@ -557,6 +557,31 @@ function fakeDB() {
       cat.length = 0; cat.push(...keep);
       return [];
     }
+    if (/^DELETE FROM coach_log WHERE user = \?1$/.test(q)) {
+      const keep = coachRows.filter((r) => r.user !== a[0]);
+      coachRows.length = 0; coachRows.push(...keep);
+      return [];
+    }
+    if (/^DELETE FROM coach_fill WHERE user = \?1$/.test(q)) {
+      const keep = fills.filter((r) => r.user !== a[0]);
+      fills.length = 0; fills.push(...keep);
+      return [];
+    }
+    if (/^DELETE FROM coach_debrief WHERE user = \?1$/.test(q)) {
+      const keep = debriefs.filter((r) => r.user !== a[0]);
+      debriefs.length = 0; debriefs.push(...keep);
+      return [];
+    }
+    if (/^DELETE FROM coach_daily WHERE user = \?1$/.test(q)) {
+      const keep = dailies.filter((r) => r.user !== a[0]);
+      dailies.length = 0; dailies.push(...keep);
+      return [];
+    }
+    if (/^DELETE FROM reports WHERE user = \?1$/.test(q)) {
+      const keep = reports.filter((r) => r.user !== a[0]);
+      reports.length = 0; reports.push(...keep);
+      return [];
+    }
     throw new Error("fakeDB does not know this query: " + q);
   };
   const batches = [];
@@ -564,7 +589,7 @@ function fakeDB() {
   const seedLib = (d, cs) => { libDoc.push({ ...d, chunks: cs.length });
     for (const c of cs) libChunk.push({ doc: d.id, ...c }) };
   return {
-    docs, feeds, adminLog, cat, batches, seedLib, coachRows, debriefs, fills, dailies,
+    docs, feeds, adminLog, cat, batches, seedLib, coachRows, debriefs, fills, dailies, reports,
     prepare(sql) {
       // A statement can be run with or without parameters, like the real binding.
       const made = (args) => ({
@@ -917,6 +942,11 @@ test("clearing someone takes everything they have, and nothing of anyone else's"
 
   seedDocs(env, victim, { "plan/main": { bar: 20 }, "logs/2026-10-02": { date: "2026-10-02" } });
   seedDocs(env, "lifter@example.com", { "plan/main": { bar: 45 }, "logs/2026-10-01": { date: "2026-10-01" } });
+  env.DB.coachRows.push({ id: "c1", user: victim }, { id: "c2", user: "lifter@example.com" });
+  env.DB.fills.push({ id: "f1", user: victim }, { id: "f2", user: "lifter@example.com" });
+  env.DB.debriefs.push({ user: victim, week: "2026-10-05" }, { user: "lifter@example.com", week: "2026-10-05" });
+  env.DB.dailies.push({ user: victim, day: "2026-10-05" }, { user: "lifter@example.com", day: "2026-10-05" });
+  env.DB.reports.push({ user: victim, body: "bug" }, { user: "lifter@example.com", body: "mine" });
   await backupNow(env, victim, { manual: true });
   await call2(env, "calendar/on", { method: "POST" }, await asOther(k));
   a.equal(env.DB.feeds.length, 1, "they have a calendar feed");
@@ -929,11 +959,17 @@ test("clearing someone takes everything they have, and nothing of anyone else's"
   a.equal(out.docs, 2);
   a.equal(out.backups, 1);
   a.equal(out.calendar, true);
+  a.equal(out.coach, true);
+  a.equal(out.reports, true);
 
   a.equal(env.DB.docs.filter((d) => d.user === victim).length, 0, "no documents left");
   a.equal((await listBackups(env, victim)).length, 0, "no backups left");
   a.equal(await readCheck(env, victim), null, "and the backup check record went too");
   a.equal(env.DB.feeds.length, 0, "the calendar feed is gone");
+  for (const list of [env.DB.coachRows, env.DB.fills, env.DB.debriefs, env.DB.dailies, env.DB.reports]) {
+    a.equal(list.filter((r) => r.user === victim).length, 0, "victim coach/report rows gone");
+    a.equal(list.filter((r) => r.user === "lifter@example.com").length, 1, "other user coach/report rows kept");
+  }
 
   // Everyone else is untouched.
   a.equal(env.DB.docs.filter((d) => d.user === "lifter@example.com").length, 2, "my data is still here");

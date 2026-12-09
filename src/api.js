@@ -2228,7 +2228,7 @@ async function handleAdmin(request, env, user, op) {
 
 /** Everything one person owns, in one place, so a half-deleted account is not possible. */
 async function wipeUser(env, who) {
-  const out = { docs: 0, backups: 0, calendar: false, alerts: false };
+  const out = { docs: 0, backups: 0, calendar: false, coach: false, reports: false, alerts: false };
 
   const before = await env.DB.prepare("SELECT COUNT(*) AS n FROM docs WHERE user = ?1").bind(who).first();
   out.docs = (before && before.n) || 0;
@@ -2248,6 +2248,18 @@ async function wipeUser(env, who) {
   try {
     await env.DB.prepare("DELETE FROM cal_feeds WHERE user = ?1").bind(who).run();
     out.calendar = true;
+  } catch {}
+
+  for (const tbl of ["coach_log", "coach_fill", "coach_debrief", "coach_daily"]) {
+    try {
+      await env.DB.prepare(`DELETE FROM ${tbl} WHERE user = ?1`).bind(who).run();
+      out.coach = true;
+    } catch {}
+  }
+
+  try {
+    await env.DB.prepare("DELETE FROM reports WHERE user = ?1").bind(who).run();
+    out.reports = true;
   } catch {}
 
   try {
